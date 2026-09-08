@@ -1,0 +1,129 @@
+Inicio
+	Onboarding
+		Boas-vindas e visão do produto
+		Acessos e ferramentas
+		Setup do ambiente local
+		Primeira tarefa: passo a passo
+		Quem é quem no time
+		Glossário e siglas
+	Metodologia ágil
+		Papéis e responsabilidades
+			PO
+			MASTER
+			Dev Team
+			Stakeholders *
+			QA *
+		Cerimônias
+			Planning
+			Daily
+			Review / Demo
+			Retrospectiva
+			Refinamento
+		Fluxo agil
+			Grooming de requisitos
+			Escrita de história de usuário
+				Estrutura padrão
+				Como fatiar uma história grande *
+				Regras de negócio vs. critério de aceite *
+				Anexos e evidências (mockup, print, link) *
+				Exemplos comentados: boa e ruim *
+				Antipadrões comuns *
+				Checklist antes de mandar pro refinamento *
+			Critérios de aceite
+			Estimativa e pontuação
+			Priorização do backlog
+			Definition of Ready
+			Definition of Done
+		Métricas e indicadores
+			Burndown
+	Processos de desenvolvimento
+		Etapas
+			Ciclo Agil
+			Análise e design técnico
+			Implementação
+			Code review
+			Testes
+			Homologação
+			Deploy
+		Processos
+			Integração contínua *
+				O que é CI de verdade (e o que não é) *
+				Por que saímos de feature branch *
+				Integrar na main todo dia *
+				Build auto-testável *
+				Build de dez minutos *
+				Build quebrado é prioridade zero *
+				Conflitos semânticos: o que o merge não pega *
+			Trunk-based *
+				Regras da main *
+				Commits pequenos e frequentes *
+				Feature toggles *
+				Branch by abstraction *
+				Parallel change (expand / contract) *
+				Keystone interface *
+				Quando ainda cabe uma branch curta *
+				Release branch: se e quando usar *
+			Padrão de commit
+			Code review sem PR longo *
+				Pair / mob programming *
+				PR de vida curta (horas, não dias) *
+				Review pós-merge *
+			Pull request: abertura e aprovação
+			Ambientes (dev / staging / prod)
+			Pipeline CI/CD
+			Estratégia de testes automatizados *
+				Pirâmide de testes *
+				Testes que rodam no pre-commit *
+				Suíte de commit vs. suíte noturna *
+			Gestão de bugs e hotfix
+			Gestão de dívida técnica
+			Segurança e gestão de segredos
+			Migração: de feature branch para trunk *
+				Diagnóstico do fluxo atual *
+				Pré-requisitos técnicos *
+				Plano de transição por etapas *
+				Métricas de acompanhamento *
+		arquitetura
+			Visão geral do sistema
+			Diagrama de componentes
+			Modelo de dados
+			Integrações externas
+			Decisões de arquitetura (ADRs)
+			Padrões de código e convenções
+			Observabilidade e logs
+    Rastreabilidade de requisitos *
+		Por que rastrear *
+			Auditoria e conformidade *
+			Análise de impacto de mudança *
+			Investigação de incidente *
+		Cadeia de rastreabilidade *
+			Do requisito à história *
+			Da história ao commit *
+			Do commit ao PR *
+			Do PR ao teste *
+			Do teste à release *
+		Identificadores e nomenclatura *
+			Padrão de ID de requisito *
+			Padrão de ID de história *
+			Vínculo com o item no board *
+		Matriz de rastreabilidade *
+			Estrutura da matriz *
+			Quem mantém e quando atualiza *
+			Modelo preenchido (exemplo) *
+		Ferramentas e automação *
+			Referência ao ticket no commit e no PR *
+			Vínculo automático board ↔ repositório *
+			Geração de relatório de cobertura de requisito *
+			Changelog e release notes rastreáveis *
+		Rastreabilidade sob trunk-based *
+			Commit pequeno com um requisito só *
+			Feature toggle vinculada ao requisito *
+			Requisito entregue em vários commits *
+		Verificação e auditoria *
+			Checklist de rastreabilidade na DoD *
+			Requisito órfão e código órfão *
+			Revisão periódica da matriz *
+
+
+
+	
