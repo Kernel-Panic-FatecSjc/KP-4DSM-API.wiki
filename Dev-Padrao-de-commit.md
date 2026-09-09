@@ -5,12 +5,11 @@ Mensagem de commit é documentação: explica o porquê para quem ler o históri
 ## Formato sugerido
 
 ```
-tipo: resumo curto no imperativo (até ~72 caracteres)
+tipo(ID-TASK): resumo curto no imperativo (até ~72 caracteres)
 
 Corpo opcional explicando o porquê da mudança, não o que
 o diff já mostra. Quebre linhas em ~72 caracteres.
 
-Referência: ID-DO-REQUISITO / ID-DA-HISTORIA
 ```
 
 ## Tipos comuns
@@ -20,7 +19,7 @@ Referência: ID-DO-REQUISITO / ID-DA-HISTORIA
 ## Exemplos
 
 ```
-fix: recusar cupom quando o carrinho está abaixo do mínimo
+fix(task231): recusar cupom quando o carrinho está abaixo do mínimo
 
 O valor mínimo era verificado apenas na exibição, então o cupom
 passava quando aplicado direto pela API. A verificação foi movida
@@ -30,7 +29,7 @@ Referência: REQ-014 / HIS-231
 ```
 
 ```
-refactor: extrair cálculo de desconto para serviço próprio
+refactor(task244): extrair cálculo de desconto para serviço próprio
 
 Sem mudança de comportamento. Prepara a substituição da regra
 de desconto descrita no ADR-0009.
@@ -38,11 +37,15 @@ de desconto descrita no ADR-0009.
 Referência: HIS-244
 ```
 
+```
+feat(task21): criar página de login
+```
+
 Repare que o corpo não descreve o diff. Ele responde ao que não se enxerga no código: por que a mudança foi feita e o que se considerou.
 
 ## Quando o corpo é dispensável
 
-Commit pequeno e evidente pode ter só a primeira linha. Não force corpo em `chore: atualizar dependência X para 2.3.1`.
+Commit pequeno e evidente pode ter só a primeira linha. Não force corpo em `chore(task19): atualizar dependência X para 2.3.1`.
 
 O corpo importa quando a decisão não é óbvia, quando algo foi descartado no caminho, ou quando a mudança tem efeito além do arquivo alterado.
 
