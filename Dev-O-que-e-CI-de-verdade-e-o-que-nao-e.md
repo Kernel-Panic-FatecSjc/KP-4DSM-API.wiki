@@ -2,7 +2,7 @@
 
 ## CI de verdade é
 
-- Todo mundo integrando na mesma branch principal, ao menos uma vez por dia. Ver [[Integrar na main todo dia|Dev-Integrar-na-main-todo-dia]]
+- Todo mundo integrando na mesma branch principal. Ver [[Integrar na main todo dia|Dev-Integrar-na-main-todo-dia]]
 - Cada integração disparando automaticamente um [[Build auto-testável|Dev-Build-auto-testavel]]
 - Build verde a maior parte do tempo, e vermelho tratado como [[Build quebrado é prioridade zero|Dev-Build-quebrado-e-prioridade-zero]]
 - Feedback rápido. Ver [[Build de dez minutos|Dev-Build-de-dez-minutos]]
