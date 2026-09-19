@@ -1,6 +1,6 @@
 # Integrar na main todo dia
 
-Regra prática: nenhum trabalho fica isolado do resto do código por mais de um dia. É isso que diferencia CI de ter uma ferramenta de CI. Ver [[O que é CI de verdade (e o que não é)|Dev-O-que-e-CI-de-verdade-e-o-que-nao-e]].
+Regra prática: nenhum trabalho fica isolado do resto do código por mais de um dia. É isso que diferencia CI de ter uma ferramenta de CI. Ver [[O que é CI|Dev-O-que-e-CI]].
 
 ## Integrar é nos dois sentidos
 

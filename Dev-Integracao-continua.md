@@ -4,7 +4,7 @@ CI é a prática de integrar o código de todo mundo na trunk com frequência, i
 
 ## Nesta seção
 
-- [[O que é CI|Dev-O-que-e-CI-de-verdade-e-o-que-nao-e]]
+- [[O que é CI|Dev-O-que-e-CI]]
 - [[Por que saímos de feature branch|Dev-Por-que-saimos-de-feature-branch]]
 - [[Integrar na main todo dia|Dev-Integrar-na-main-todo-dia]]
 - [[Build auto-testável|Dev-Build-auto-testavel]]

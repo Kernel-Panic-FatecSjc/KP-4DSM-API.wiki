@@ -2,7 +2,7 @@
 
 A automação que transforma o princípio de [[Integração contínua|Dev-Integracao-continua]] em algo que roda sozinho a cada commit.
 
-Vale a distinção: o pipeline é a ferramenta, a integração contínua é a prática. Ter um não garante o outro. Ver [[O que é CI de verdade (e o que não é)|Dev-O-que-e-CI-de-verdade-e-o-que-nao-e]].
+Vale a distinção: o pipeline é a ferramenta, a integração contínua é a prática. Ter um não garante o outro. Ver [[O que é CI|Dev-O-que-e-CI]].
 
 ## Estágios típicos
 

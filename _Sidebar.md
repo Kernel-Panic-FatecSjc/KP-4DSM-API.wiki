@@ -49,7 +49,7 @@
       - [[Deploy|Dev-Deploy]]
     - [[Processos|Dev-Processos]]
       - [[Integração contínua|Dev-Integracao-continua]]
-        - [[O que é CI |Dev-O-que-e-CI]]
+        - [[O que é CI|Dev-O-que-e-CI]]
         - [[Por que saímos de feature branch|Dev-Por-que-saimos-de-feature-branch]]
         - [[Integrar na main todo dia|Dev-Integrar-na-main-todo-dia]]
         - [[Build auto-testável|Dev-Build-auto-testavel]]
