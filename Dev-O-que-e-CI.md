@@ -44,7 +44,8 @@ O repositório é um monorepo com dois subprojetos independentes, cada um com se
 .
 ├── .github/
 │   └── workflows/
-│       └── ci.yaml
+│       ├── ci.yaml
+│       └── padrao-commit-pr.yaml
 ├── kernelpanic-backend/     # API em NestJS
 └── frontend/
     └── frontend/            # Aplicação Next.js
@@ -121,6 +122,14 @@ services:
 | 8 | Seed | `npm run db:seed` | seed quebrado por mudança de schema |
 
 A etapa 2 só roda em Pull Request. Em push direto para a `main` ela é pulada, porque nesse ponto o merge já aconteceu e a verificação não teria o que impedir.
+
+### O workflow de padrão de commit e PR
+
+Fica num arquivo separado, `padrao-commit-pr.yaml`, e contribui com um quarto check ao Pull Request: **Padrão de commit e PR**.
+
+Ele valida com a mesma regra o título do PR e a mensagem de cada commit que o PR traz, pulando os commits de merge. A regra está em [[Padrão de commit|Dev-Padrao-de-commit]]: tipo válido, escopo numa das formas aceitas (`USxx-yy`, `#N`, `not-US`, ou ausente para `docs` e `chore`), espaço depois dos dois-pontos e resumo não vazio. Comprimento não é verificado.
+
+É o gate que sustenta a [[Rastreabilidade de requisitos|Rastreabilidade-de-requisitos]] na prática: sem ele, o escopo que liga o commit à User Story é convenção, e convenção não verificada decai.
 
 ---
 
@@ -213,6 +222,23 @@ Migrations são **append-only**, como commit que já foi enviado: a correção �
 
 A etapa 2 do job usa `--diff-filter=MDR`: pega arquivo **m**odificado, a**p**agado (D) e **r**enomeado. Migration nova entra no diff como `A` (*added*) e passa normalmente.
 
+### Por que o padrão de commit fica num workflow separado
+
+Porque ele precisa de um gatilho que os outros não querem. Verificar o título do PR exige reagir ao evento `edited` — sem isso, corrigir um título reprovado não dispara nova verificação e o check fica vermelho para sempre.
+
+Se esse tipo fosse adicionado ao `ci.yaml`, toda edição de título ou de descrição do PR reexecutaria build, typecheck e o job de banco inteiro. Em arquivo separado, cada workflow tem o gatilho que lhe serve.
+
+### Por que o título do PR entra por variável de ambiente
+
+No workflow de padrão, o título chega ao script assim:
+
+```yaml
+env:
+  TITULO_PR: ${{ github.event.pull_request.title }}
+```
+
+e não interpolado direto dentro do `run:`. A diferença importa: `${{ }}` é substituído como texto antes do shell interpretar a linha, então um título de PR contendo comando shell seria executado pelo runner. Como o título é escrito por quem abre o PR, inclusive alguém de fora do time, é entrada não confiável. Pela variável de ambiente o conteúdo chega como dado, nunca como código.
+
 ### Por que `npm ci` e não `npm install`
 
 `npm install` pode atualizar o `package-lock.json` e resolver versões diferentes das que estão travadas. Isso destrói o determinismo: o mesmo commit passaria a produzir builds distintos conforme o dia da execução.
@@ -260,6 +286,7 @@ Em Settings → Branches → regra do `main`, marque **Require status checks to 
 - `Backend (NestJS)`
 - `Frontend (Next.js)`
 - `Banco e Migrations`
+- `Padrão de commit e PR`
 
 Sem isso, o pipeline apenas informa o resultado, mas não impede o merge de código quebrado.
 
@@ -282,6 +309,7 @@ Para diagnosticar: aba **Actions** → execução com falha → job em vermelho 
 | `You must set datasource.shadowDatabaseUrl` | `SHADOW_DATABASE_URL` ausente no ambiente. |
 | `was modified after it was applied` | Uma migration já aplicada foi editada. Crie uma migration nova. |
 | `Migrations já existentes na main foram alteradas` | Mesma causa acima, detectada antes de chegar ao banco. |
+| `Título do PR fora do padrão` ou `Commit fora do padrão` | Mensagem fora do formato `tipo(escopo): resumo`. O log mostra o formato esperado. |
 | Build falha só na CI, passa localmente | Dependência instalada localmente mas ausente do `package.json`, ou arquivo não commitado. |
 
 ### Evolução prevista
@@ -292,7 +320,6 @@ Na ordem em que fazem sentido:
 2. **Verificação de formatação** com `prettier --check`. Depende de um commit dedicado que formate a base — hoje 33 arquivos do backend divergem do `.prettierrc`, e o gate nasceria vermelho. O melhor momento é logo após um merge geral, porque o diff conflita com toda branch aberta.
 3. **Normalização de fim de linha** com `.gitattributes` (`* text=auto eol=lf`). Sem ela, quem usa Windows recebe o working tree com CRLF e qualquer comparação byte a byte acusa 100% dos arquivos.
 4. **Verificação de segurança**: `dependency-review-action` para dependência com vulnerabilidade conhecida e varredura de segredo commitado.
-5. **Validação do padrão de commit e de título de PR**, ligando cada alteração à sua User Story. Ver [[Padrão de commit|Dev-Padrao-de-commit]] e [[Rastreabilidade do commit ao PR|Rastreabilidade-Do-commit-ao-PR]].
-6. **Filtro de caminho** com job agregador, se o tempo de execução incomodar.
-7. **Build do firmware ESP32**, caso o componente passe a ser versionado neste repositório.
-8. **Pipeline de CD**, publicando os builds já verificados por este workflow.
+5. **Filtro de caminho** com job agregador, se o tempo de execução incomodar.
+6. **Build do firmware ESP32**, caso o componente passe a ser versionado neste repositório.
+7. **Pipeline de CD**, publicando os builds já verificados por este workflow.
