@@ -105,14 +105,6 @@ Um backup só é considerado confiável depois de uma restauração testada. Tes
 
 O banco deve ser acompanhado quanto a crescimento, espaço disponível, desempenho de consultas, locks, falhas de conexão, erros de migration e integridade. Qualquer mudança relevante na operação deve atualizar esta política e, quando aplicável, o ADR correspondente.
 
-## Responsabilidades no fluxo
-
-- **Autor da mudança:** descreve impacto, cria e testa a migration, prepara o plano de recuperação e atualiza a documentação.
-- **Revisor:** verifica SQL, compatibilidade entre versões, índices, restrições, segurança e cobertura dos testes.
-- **Responsável pela aplicação:** confirma que a versão publicada suporta o estado expandido do banco e que o *contract* não remove consumidores ativos.
-- **Responsável pela operação:** valida backup, janela, permissões, observabilidade e execução controlada nos ambientes compartilhados.
-- **Time:** acompanha métricas pós-migration e registra incidentes, decisões e dívida técnica.
-
 ## Checklist de aprovação
 
 - [ ] A necessidade e o impacto foram definidos.
