@@ -1,89 +1,299 @@
 # Monitoramento e observabilidade
 
-Capacidade de entender o que o sistema faz em produção sem precisar adivinhar. É o que permite diagnosticar rápido durante um incidente e o que sustenta o deploy frequente.
+No **KP-4DSM-API**, monitoramento e observabilidade acompanham a cadeia do dado meteorológico, desde a estação até o portal. O objetivo é identificar se a telemetria foi recebida, validada, persistida e disponibilizada, além de permitir investigar falhas e acompanhar o funcionamento dos alertas.
 
-## Pilares
+A estratégia está relacionada às **US01 a US11** e às **IT01 a IT04**. A documentação distingue o que já existe no sistema, o que compõe o MVP de observabilidade e o que fica como evolução.
 
-- **Logs** — eventos relevantes, estruturados em vez de texto livre difícil de filtrar, sem dado sensível exposto
-- **Métricas** — indicadores técnicos como latência, taxa de erro e volume, acompanhados continuamente
-- **Alertas** — disparados quando uma métrica sai do esperado, direcionados a quem pode agir
+## 1. Escopo
 
-## Log serve para a investigação futura
+O fluxo observado é:
 
-Quem escreve o log conhece o contexto; quem vai lê-lo, às três da manhã, não. Registre o que permitirá reconstruir a situação: identificador da requisição ou da entidade, valores que determinaram a decisão, e o que o sistema fez em seguida.
+**Estação / Datalogger -> Comunicação -> API de ingestão -> Validação / Processamento -> PostgreSQL -> API / Portal -> Usuário**
 
-Mensagem sem contexto — "erro ao processar", "falha na validação" — informa que algo aconteceu e nada além disso. Se o log não responde "com o quê, e por quê", ele não vai servir no momento em que for preciso.
+A observabilidade deve permitir separar falhas de estação, comunicação, ingestão, validação, persistência, consulta e regras de negócio.
 
-O identificador de correlação é o que mais rende: sem ele, reconstruir o caminho de uma requisição entre componentes vira trabalho manual de arqueologia.
+| Etapa | Componente | Evidência principal |
+|---|---|---|
+| 1 | Estação / ESP32 | identificação, estado e telemetria disponível |
+| 2 | Comunicação | atraso, timeout e retry, quando disponíveis |
+| 3 | API de ingestão | status HTTP, logs e registro da entrada |
+| 4 | Validação / processamento | rejeições, erros e transformação do dado |
+| 5 | PostgreSQL | persistência de `LeituraBruta` e `Medida` |
+| 6 | API / Portal | latência, erros e consultas |
+| 7 | Usuário | acessos e ações administrativas |
 
-Erro capturado em silêncio, sem log e sem métrica, é um erro que não existe para efeito de diagnóstico.
+## 2. Estado atual, MVP e evolução
 
-### O que não registrar
+### 2.1 Elementos já existentes
 
-Senha, token, dado pessoal completo e conteúdo de campo sensível ficam fora do log, inclusive em mensagem de erro e em stack trace. Vazamento por log é frequente, sobrevive em backup e em ferramenta de terceiros, e costuma ser descoberto tarde.
+O sistema já possui pontos importantes para rastreabilidade:
 
-Quando o valor for necessário para diagnóstico, registre uma forma parcial ou um identificador, nunca o dado inteiro. Ver [[Banco de dados|Banco-de-dados]].
+- `POST /ingestao/telemetria` para recebimento de telemetria;
+- validação de `x-chave-estacao` quando a proteção da ingestão está configurada;
+- `LeituraBruta`, que preserva a entrada recebida e os horários do dispositivo e do servidor;
+- `Medida`, utilizada nas consultas das leituras;
+- `Alerta` e `Alarme` para as regras e ocorrências meteorológicas;
+- `LogAuditoria` para ações administrativas e de segurança;
+- dashboard para consulta de medidas por estação/período e acompanhamento de alarmes.
 
-## Alerta que não é acionável treina o time a ignorar
+### 2.2 MVP de observabilidade
 
-Alerta só vale se houver algo a fazer ao recebê-lo. Notificação informativa, disparada com frequência e sem ação associada, ensina o time a silenciar o canal, e o alerta importante desaparece junto.
+Priorizar:
 
-Alerte sobre sintoma percebido pelo usuário — erro, lentidão, fila crescendo — antes de alertar sobre causa técnica. Uso alto de CPU sem impacto não é incidente.
+- health checks e disponibilidade das rotas críticas;
+- métricas HTTP de tráfego, latência e erros;
+- métricas da ingestão;
+- idade da última leitura por estação e atraso de ingestão;
+- logs estruturados com identificadores de correlação;
+- métricas básicas de PostgreSQL e containers;
+- dashboard técnico.
 
-<!-- DEFINIR: quem recebe alerta fora do horário comercial, e por qual canal -->
+### 2.3 Evolução
 
-## Observabilidade sustenta o deploy frequente
+Tracing distribuído, centralização avançada de logs e telemetria detalhada do ESP32 ficam como evolução, conforme o ambiente e os recursos reais do hardware.
 
-Integrar e liberar várias vezes ao dia só é seguro se o efeito de cada mudança for visível rapidamente. É a observabilidade que substitui a janela de validação manual que existia antes.
+## 3. Relação com requisitos e backlog
 
-Na prática: acompanhar erro e latência nos minutos seguintes a um deploy, e saber comparar com o comportamento anterior. Sem essa referência, não há como distinguir problema novo de ruído normal. Ver [[Entrega contínua e deploy|Entrega-continua-e-deploy]].
+| Backlog | Necessidade observável | Evidências |
+|---|---|---|
+| US01 | autenticação e controle de acesso | `401/403`, eventos de acesso e auditoria |
+| US02 | estações e sensores rastreáveis | identificadores, última leitura e status disponível |
+| US03 | coleta e transmissão | volume, atraso e períodos sem atualização |
+| US04 | ingestão, validação e persistência | `LeituraBruta`, `Medida`, rejeições e latência |
+| US05 | dashboard | latência, erros e consultas |
+| US06 | alertas | `Alerta`, `Alarme`, severidade e estado |
+| US07 | auditoria e procedência | `LogAuditoria`, usuário, ação e data/hora |
+| US08 | APIs e dados abertos | disponibilidade, latência e erros das rotas |
+| US09-US11 | relatórios e análise | tempo de processamento e disponibilidade dos dados |
+| IT01 | Docker + PostgreSQL | saúde, reinícios, conexões e recursos |
+| IT02 | CI | build, testes, lint e verificações de saúde |
+| IT03-IT04 | documentação | versionamento e registro da instrumentação |
 
-Toda feature toggle relevante deveria ser observável: saber quem está exposto a qual comportamento.
+## 4. Metrics, Logs e Traces
 
-## Investigação de incidente
+- **Metrics:** valores numéricos para acompanhar tendência, dashboard e alertas.
+- **Logs:** eventos com contexto suficiente para investigar uma ocorrência.
+- **Traces:** rastreamento de uma operação entre componentes, priorizando fluxos críticos.
 
-Quando algo quebra em produção, a primeira pergunta é "o que mudou recentemente que pode ter causado isso". Rastreabilidade transforma essa pergunta de "vamos perguntar no chat do time" para "vamos consultar o histórico".
+No projeto, uma métrica pode mostrar aumento de erros na ingestão; o log ajuda a identificar o motivo; o trace pode indicar em qual etapa da operação ocorreu a demora.
 
-O que ajuda numa investigação:
+## 5. O que monitorar
 
-- Logs e métricas apontando o momento exato do problema — mantenha retenção suficiente, porque essa é a evidência direta
-- Histórico de commits e deploys recentes na área afetada, cada um referenciando sua história de origem
-- Saber qual feature toggle foi ligada ou desligada recentemente
-- O ADR relacionado, se a área envolvida teve uma decisão de arquitetura registrada
+### API e ingestão
 
-Ver [[Rastreabilidade de requisitos|Rastreabilidade-de-requisitos]] e [[Arquitetura|Arquitetura]].
+- disponibilidade das rotas críticas;
+- volume de requisições;
+- latência p95/p99 das operações relevantes;
+- respostas `4xx` e `5xx` por rota;
+- exceções não tratadas;
+- mensagens recebidas, aceitas e rejeitadas;
+- atraso entre o timestamp da medição e o recebimento;
+- estações sem atualização recente.
 
-Antes de mexer, preserve o que vai sumir: log do período, estado do erro, exemplo de dado afetado. Depois do restart, essa informação já não existe.
+Na ingestão, quando a proteção está configurada, a chave de `x-chave-estacao` é validada e o `vid` identifica a estação. `401` representa falha de autenticação da ingestão; `404`, estação não encontrada; `202`, requisição aceita.
 
-A investigação alimenta de volta a cadeia: o incidente pode gerar um novo requisito — corrigir a causa raiz — que segue o fluxo normal. Ver [[QA|QA]].
+### PostgreSQL e containers
 
-## Métricas de processo
+- disponibilidade e erros de conexão;
+- latência de leitura/escrita;
+- conexões ativas e ocupação do pool;
+- consultas lentas e bloqueios, quando instrumentados;
+- armazenamento;
+- saúde e reinicializações dos containers;
+- CPU e memória do ambiente.
 
-Métricas de processo existem para o time enxergar o próprio funcionamento, não para virar meta de performance individual. Usadas fora desse espírito, elas incentivam manipulação do número em vez de melhoria real.
+### Estações, datalogger e sensores
 
-O que costuma valer acompanhar:
+- `last_seen`;
+- frequência observada de envio;
+- última leitura válida por parâmetro;
+- falhas de aquisição;
+- firmware/software, quando disponibilizado;
+- reset, watchdog, memória, RSSI, buffer e energia **somente quando fornecidos pelo hardware/firmware utilizado**.
 
-- **Frequência de integração** — quantas vezes por dia o código chega à main
-- **Tempo de vida de um PR** até o merge
-- **Tempo do build**, dentro da meta de dez minutos
-- **Frequência de main quebrada** e quanto tempo ela fica vermelha por vez
-- **Tempo entre o código ficar pronto e chegar a produção**
-- **Quantidade de feature toggles ativas** e há quanto tempo — toggle antiga é sinal de alerta
-- **Taxa de retrabalho** — histórias reabertas depois de dadas como prontas
+### Qualidade do dado
 
-Se for para acompanhar apenas uma, acompanhe a frequência de integração. Ela é o objetivo direto do fluxo trunk-based, e quase todas as outras existem para explicar por que ela não está subindo: branch de vida longa, build lento e review demorado são causas; a frequência é o efeito que interessa.
+Monitorar, conforme o contrato real do projeto:
 
-### Métrica que vira meta
+- campos obrigatórios ausentes;
+- payload inválido;
+- timestamp inválido ou atraso excessivo;
+- unidade incompatível;
+- valores fora do domínio permitido;
+- duplicidades ou dados fora de ordem, quando detectáveis.
 
-Quando um indicador passa a ser cobrado, o time aprende a produzir o número em vez do resultado. Cobrar velocity produz inflação de pontos; cobrar cobertura de testes produz teste que executa código sem verificar nada; cobrar tempo de review produz aprovação sem leitura. Frequência de integração é fácil de manipular: basta quebrar commits sem critério.
+A saúde da infraestrutura não garante que o dado meteorológico esteja correto.
 
-Nenhum desses casos envolve má-fé. É o comportamento previsível de quem é medido, e o único jeito de evitá-lo é não transformar a métrica em meta.
+## 6. Four Golden Signals
 
-Métrica não explica nada sozinha, ela indica onde perguntar. O número aponta o lugar; a conversa descobre a causa. Prefira olhar a tendência ao longo de vários ciclos, em vez de reagir a um ciclo fora da curva.
+| Sinal | Aplicação no projeto |
+|---|---|
+| **Latency** | resposta da API, ingestão e consultas |
+| **Traffic** | requisições e telemetrias recebidas |
+| **Errors** | `4xx`, `5xx`, exceções e rejeições |
+| **Saturation** | conexões, CPU, memória, storage e backlog disponível |
 
-Acompanhe poucas. Uma lista grande de indicadores é abandonada em duas semanas ou vira relatório que ninguém lê.
+Para Defesa Civil, esses sinais devem ser complementados por **estações atualizadas, qualidade das medições e funcionamento dos alertas meteorológicos**.
 
-<!-- DEFINIR: quais indicadores o time acompanha hoje, e onde eles ficam visíveis -->
+## 7. Métricas prioritárias do MVP
+
+| Métrica | Definição | Uso |
+|---|---|---|
+| `api_availability` | verificações bem-sucedidas | disponibilidade |
+| `http_request_duration_p95` | p95 do tempo de resposta | degradação |
+| `http_error_rate` | proporção de `4xx/5xx` | falhas |
+| `ingestion_messages_total` | mensagens recebidas | tráfego de estações |
+| `ingestion_rejected_total` | mensagens rejeitadas | problemas de contrato/acesso |
+| `ingestion_delay` | recebimento menos timestamp da medição | atraso |
+| `station_last_seen_age` | idade da última leitura recebida | silêncio de estação |
+| `sensor_last_update_age` | idade da última leitura válida | falha de atualização |
+| `alert_events_total` | eventos de alertas/alarmes | funcionamento do módulo |
+| `invalid_data_rate` | proporção de dados inválidos | qualidade |
+| `db_connections` | conexões e ocupação do pool | saturação |
+| `container_restarts_total` | reinicializações | instabilidade |
+
+## 8. Logs, auditoria e rastreabilidade
+
+Logs devem ser estruturados e conter, quando aplicável, `service_name`, `environment`, `version`, `station_id`/`vid`, `request_id` ou `correlation_id` e `trace_id`.
+
+O `LogAuditoria` deve registrar ações administrativas e de segurança, permitindo responder **quem**, **quando**, **o quê** e **em qual entidade** foi alterado.
+
+Não registrar senhas, tokens, `INGESTAO_CHAVE_API` ou outros segredos. O `payload` de `LeituraBruta` deve continuar sendo tratado como dado persistido da telemetria original, e não copiado integralmente para logs de erro sem necessidade.
+
+## 9. Tracing
+
+O tracing deve começar pelas operações que atravessam mais de um componente:
+
+**ingestão -> validação -> processamento -> PostgreSQL**
+
+Também pode ser aplicado às consultas críticas do dashboard e às APIs públicas relevantes. Logs e traces devem ser correlacionáveis por `trace_id` e/ou `request_id` quando disponíveis.
+
+O ESP32 deve manter a telemetria leve; a instrumentação detalhada fica prioritariamente no backend.
+
+## 10. Alertas
+
+Os alertas precisam ser separados por finalidade:
+
+| Tipo | Representa | Exemplo |
+|---|---|---|
+| **Domínio** | regra meteorológica do produto | condição que dispara um `Alerta` |
+| **Operacional** | problema na coleta | estação sem atualização |
+| **Infraestrutura** | problema de execução | API indisponível ou banco sem conexão |
+| **Segurança** | evento de acesso/privilégio | aumento anormal de falhas de autenticação |
+
+No sistema, `Alerta` é uma **regra de negócio**. A ocorrência é registrada em `Alarme`, que possui estado e severidade próprios. Um alerta técnico de API ou estação não deve ser tratado como `Alarme` meteorológico.
+
+### Severidade operacional
+
+| Severidade | Uso |
+|---|---|
+| **Informativo** | evento sem intervenção imediata |
+| **Warning** | condição anormal que exige acompanhamento |
+| **Critical** | falha de função essencial ou impacto relevante |
+
+Um alerta só deve gerar notificação quando existir uma ação associada.
+
+## 11. Thresholds e SLI/SLO/SLA
+
+Thresholds não devem ser definidos por valores arbitrários. A sequência adotada é:
+
+**comportamento esperado -> requisito/SLO -> baseline -> variabilidade -> tolerância -> threshold -> validação**
+
+Para `station_last_seen_age`, por exemplo, o limite depende da frequência de transmissão, da comunicação, do buffer/retentativa e do atraso aceitável no cenário de Defesa Civil.
+
+- **SLI:** indicador medido, como sucesso da ingestão ou disponibilidade de uma jornada crítica.
+- **SLO:** objetivo definido para esse indicador.
+- **SLA:** acordo formal de serviço; não representa um compromisso comercial do projeto acadêmico.
+
+O valor de **99,9% citado no cenário Agritech não deve ser assumido automaticamente como SLO da Defesa Civil**.
+
+## 12. Dashboard técnico e dashboard do produto
+
+O **dashboard do produto** apresenta medidas, filtros, estatísticas e alarmes para análise meteorológica. O **dashboard técnico** acompanha a saúde da cadeia de dados.
+
+O dashboard técnico deve priorizar:
+
+- disponibilidade, erros e latência;
+- ingestão recebida/rejeitada e atraso;
+- estações sem atualização;
+- saúde do PostgreSQL e containers;
+- falhas de autenticação e auditoria;
+- estado técnico relacionado aos alertas.
+
+Os dois dashboards não devem ser confundidos: um acompanha o **fenômeno monitorado**; o outro acompanha a **saúde da plataforma que produz essa informação**.
+
+## 13. Segurança e qualidade do dado
+
+A observabilidade deve seguir a US01 e o princípio de minimização. Ações administrativas relevantes devem ser auditáveis, e o acesso a logs/auditoria deve seguir os perfis do sistema.
+
+A procedência do dado deve permitir relacionar, quando aplicável, **estação -> parâmetro -> momento da medição -> recebimento -> validação**. A separação entre `LeituraBruta` e `Medida` ajuda a distinguir **o que o dispositivo enviou** do que **o sistema reconheceu como leitura**.
+
+## 14. CI/CD e stack proposta
+
+A observabilidade participa do ciclo de entrega:
+
+| Momento | Verificação |
+|---|---|
+| Código | instrumentação das operações críticas |
+| CI | build, testes, lint e health checks |
+| Deploy | saúde dos serviços e métricas essenciais |
+| Pós-deploy | erros, latência, ingestão e reinícios |
+| Incidente | métricas, logs, traces e histórico de alterações |
+
+### Stack proposta
+
+| Ferramenta | Prioridade | Responsabilidade |
+|---|---|---|
+| **Prometheus** | MVP | métricas |
+| **Grafana** | MVP | dashboards e alertas técnicos |
+| **OpenTelemetry** | Evolução | instrumentação e tracing |
+| **Loki** | Evolução | centralização de logs |
+| **Jaeger** | Evolução | investigação de traces |
+| **Node Exporter / cAdvisor** | Conforme ambiente | métricas de host/containers |
+
+A primeira implementação deve priorizar **Prometheus + Grafana**. As demais ferramentas entram conforme necessidade e capacidade do ambiente.
+
+## 15. Arquitetura e implementação incremental
+
+**Fluxo funcional:**
+
+`Estação/ESP32 -> Comunicação -> API -> Validação/Processamento -> PostgreSQL -> API/Portal -> Usuário`
+
+**Observabilidade:**
+
+`Fontes -> Metrics / Logs / Traces -> Coletores/Exporters -> Backends -> Dashboard técnico / Alertas`
+
+Plano de implementação:
+
+| Fase | Entrega principal |
+|---|---|
+| **1. Fundação** | health check, métricas HTTP, logs e dashboard inicial |
+| **2. Ingestão** | mensagens, rejeições, atraso e `last_seen` |
+| **3. Persistência** | PostgreSQL, conexões e containers |
+| **4. Tracing** | OpenTelemetry nas rotas críticas |
+| **5. IoT** | telemetria do dispositivo, quando disponível |
+| **6. Alertas/SLO** | thresholds validados, SLIs/SLOs e procedimentos de resposta |
+| **7. Evolução** | auditoria, dashboards por público e DORA |
+
+## 16. Decisões pendentes
+
+Antes de transformar hipóteses em valores definitivos, a equipe deve validar:
+
+1. frequência esperada das estações e atraso aceitável;
+2. tecnologia de comunicação do protótipo;
+3. contrato de dados e regras de validação;
+4. SLIs, SLOs e thresholds;
+5. responsáveis e canais dos alertas;
+6. retenção de métricas, logs, traces e auditoria;
+7. ambiente de execução e nível de telemetria suportado pelo ESP32.
+
+## 17. Resultado esperado
+
+A observabilidade deverá permitir responder, de forma objetiva:
+
+**A API está disponível? A estação está enviando? A telemetria chegou? Foi aceita e persistida? O dado está válido? O portal consegue consultá-lo? Um alerta meteorológico foi gerado? Onde ocorreu uma eventual falha?**
+
+O objetivo não é coletar o maior volume possível de telemetria, mas manter evidências suficientes para **detectar, localizar e investigar problemas** na cadeia meteorológica da solução.
 
 ---
 
