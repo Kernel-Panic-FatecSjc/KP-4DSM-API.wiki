@@ -1,36 +1,26 @@
 # Wiki de Engenharia
 
-Indice geral. Use a barra lateral para navegar.
+Arquitetura do projeto, processos do time e documentação de engenharia. Use a barra lateral para navegar.
 
+## Produto e arquitetura
 
-## [[Onboarding|Onboarding]]
+- **[[Arquitetura|Arquitetura]]** — visão geral do sistema, diagrama de componentes, integrações externas, ADRs e padrões de código
+- **[[Banco de dados|Banco-de-dados]]** — modelo de dados, migrations, expand/contract e dados sensíveis
 
-- [[Boas-vindas e visão do produto|Onboarding-Boas-vindas-e-visao-do-produto]]
-- [[Acessos e ferramentas|Onboarding-Acessos-e-ferramentas]]
-- [[Setup do ambiente local|Onboarding-Setup-do-ambiente-local]]
-- [[Primeira tarefa: passo a passo|Onboarding-Primeira-tarefa-passo-a-passo]]
-- [[Quem é quem no time|Onboarding-Quem-e-quem-no-time]]
-- [[Glossário e siglas|Onboarding-Glossario-e-siglas]]
+## DevOps
 
-## [[Metodologia ágil|Metodologia-agil]]
+- **[[Integração contínua|Integracao-continua]]** — o conceito, o fluxo trunk-based e o pipeline deste repositório em detalhe
+- **[[Entrega contínua e deploy|Entrega-continua-e-deploy]]** — pipeline, ambientes, deploy vs. release, release branch e gestão de segredos
+- **[[Testes|Testes]]** — pirâmide, suíte de commit vs. noturna, pre-commit e o que não automatizar
+- **[[Monitoramento e observabilidade|Monitoramento-e-observabilidade]]** — logs, métricas, alertas e investigação de incidente
 
-- [[Papéis e responsabilidades|Agil-Papeis-e-responsabilidades]]
-- [[Cerimônias|Agil-Cerimonias]]
-- [[Fluxo agil|Agil-Fluxo-agil]]
-- [[Métricas e indicadores|Agil-Metricas-e-indicadores]]
+## Qualidade e processo
 
-## [[Processos de desenvolvimento|Processos-de-desenvolvimento]]
+- **[[QA|QA]]** — papel, critérios de aceite, Definition of Ready e of Done, homologação, bugs e hotfix
+- **[[Processos da equipe|Processos-da-equipe]]** — papéis, cerimônias, fluxo de uma história, code review, padrão de commit e dívida técnica
+- **[[Rastreabilidade de requisitos|Rastreabilidade-de-requisitos]]** — cadeia, identificadores, matriz, automação e auditoria
+- **[[Documentação e onboarding|Documentacao-e-onboarding]]** — onde cada coisa é documentada, escrita de história, setup e glossário
 
-- [[Etapas|Dev-Etapas]]
-- [[Processos|Dev-Processos]]
-- [[arquitetura|Dev-arquitetura]]
+---
 
-## [[Rastreabilidade de requisitos|Rastreabilidade-de-requisitos]]
-
-- [[Por que rastrear|Rastreabilidade-Por-que-rastrear]]
-- [[Cadeia de rastreabilidade|Rastreabilidade-Cadeia-de-rastreabilidade]]
-- [[Identificadores e nomenclatura|Rastreabilidade-Identificadores-e-nomenclatura]]
-- [[Matriz de rastreabilidade|Rastreabilidade-Matriz-de-rastreabilidade]]
-- [[Ferramentas e automação|Rastreabilidade-Ferramentas-e-automacao]]
-- [[Rastreabilidade sob trunk-based|Rastreabilidade-Rastreabilidade-sob-trunk-based]]
-- [[Verificação e auditoria|Rastreabilidade-Verificacao-e-auditoria]]
+Páginas com `<!-- DEFINIR: ... -->` marcam decisões que o time ainda não tomou. Preencher é trabalho normal.

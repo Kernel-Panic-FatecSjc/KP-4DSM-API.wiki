@@ -65,15 +65,28 @@ on:
 
 A execução dispara em dois momentos: push direto para `main` e abertura ou atualização de Pull Request que aponte para `main`. O gatilho por PR é o mais importante dos dois — é ele que permite bloquear o merge de código quebrado antes que ele chegue ao branch principal.
 
-### Os três jobs
+### Os jobs
 
 | Job | Nome exibido no PR | Função |
 |---|---|---|
+| `alteracoes` | Detectar alterações | Descobre quais partes do repositório o PR tocou e decide quais dos outros jobs rodam. |
 | `backend` | Backend (NestJS) | Lint, verificação de tipos e build da API. |
 | `frontend` | Frontend (Next.js) | Lint, verificação de tipos e build da aplicação. |
 | `migrations` | Banco e Migrations | Aplica as migrations num Postgres real e verifica a consistência entre elas e o `schema.prisma`. |
 
-Rodam em paralelo, em runners separados e independentes. A falha de um não interfere no outro, e o Pull Request mostra os três resultados lado a lado.
+O `alteracoes` roda primeiro e sozinho; os outros três dependem dele e rodam em paralelo, em runners separados e independentes. A falha de um não interfere no outro, e o Pull Request mostra os resultados lado a lado.
+
+### Quais jobs rodam em cada PR
+
+| O PR altera | Rodam |
+|---|---|
+| `frontend/**` | Frontend |
+| `kernelpanic-backend/**` fora de `prisma/` | Backend |
+| `kernelpanic-backend/prisma/**` ou `prisma7.config.ts` | Backend e Banco e Migrations |
+| `.github/workflows/**` | todos — a mudança é nas próprias regras |
+| só README, `docs/` ou outros arquivos da raiz | nenhum dos três |
+
+Em push para a `main` o filtro não se aplica: tudo roda. A `main` é a referência de integração, e o status dela precisa cobrir o projeto inteiro, não só o que o último commit tocou.
 
 ### Etapas do job `backend`
 
@@ -269,11 +282,29 @@ Por padrão o `actions/checkout` baixa apenas o commit mais recente, o que é su
 
 Os outros dois jobs continuam com o checkout raso, que é mais rápido.
 
-### Por que não há filtro de caminho
+### Por que o filtro de caminho usa um job detector
 
-Todo commit dispara os três jobs, mesmo quando altera apenas um dos subprojetos. É um desperdício pequeno e consciente.
+A forma direta de filtrar seria declarar `paths:` no gatilho do workflow. Ela tem um defeito que trava o repositório: quando o filtro não casa, o workflow **não roda**, e um check obrigatório que nunca roda nunca reporta resultado. O Pull Request fica esperando indefinidamente por um check que não vai chegar, e não há como mergear.
 
-A alternativa seria condicionar cada job aos arquivos alterados, mas isso cria um problema com a branch protection: um check que não roda nunca reporta resultado, e o Pull Request fica travado esperando indefinidamente. Contornar exige um job agregador adicional. Com jobs curtos, a complexidade não se paga.
+Por isso o filtro não fica no gatilho. O workflow dispara sempre, e o job `alteracoes` calcula quais partes mudaram e expõe o resultado como saídas:
+
+```yaml
+outputs:
+  backend: ${{ steps.filtro.outputs.backend }}
+```
+
+Cada job então se condiciona a essa saída:
+
+```yaml
+needs: alteracoes
+if: needs.alteracoes.outputs.backend == 'true'
+```
+
+A diferença é que aqui o job é **pulado**, não ausente — e job pulado é reportado como bem-sucedido para efeito de branch protection. O PR continua mergeável.
+
+O cálculo é feito com `git diff` contra o commit base do PR, sem action de terceiros. O custo é um job a mais, de poucos segundos, que roda sempre.
+
+Uma regra tem prioridade sobre as outras: alteração em `.github/workflows/**` liga os três jobs. Quando o que está mudando são as próprias regras de verificação, não faz sentido confiar nelas para decidir o que verificar.
 
 ---
 
@@ -283,10 +314,13 @@ A alternativa seria condicionar cada job aos arquivos alterados, mas isso cria u
 
 Em Settings → Branches → regra do `main`, marque **Require status checks to pass before merging** e selecione os três checks:
 
+- `Detectar alterações`
 - `Backend (NestJS)`
 - `Frontend (Next.js)`
 - `Banco e Migrations`
 - `Padrão de commit e PR`
+
+Os três do meio podem aparecer como *Skipped* quando o PR não toca a parte correspondente. Isso conta como sucesso e não impede o merge — é o mecanismo descrito em "Por que o filtro de caminho usa um job detector".
 
 Sem isso, o pipeline apenas informa o resultado, mas não impede o merge de código quebrado.
 
@@ -320,6 +354,5 @@ Na ordem em que fazem sentido:
 2. **Verificação de formatação** com `prettier --check`. Depende de um commit dedicado que formate a base — hoje 33 arquivos do backend divergem do `.prettierrc`, e o gate nasceria vermelho. O melhor momento é logo após um merge geral, porque o diff conflita com toda branch aberta.
 3. **Normalização de fim de linha** com `.gitattributes` (`* text=auto eol=lf`). Sem ela, quem usa Windows recebe o working tree com CRLF e qualquer comparação byte a byte acusa 100% dos arquivos.
 4. **Verificação de segurança**: `dependency-review-action` para dependência com vulnerabilidade conhecida e varredura de segredo commitado.
-5. **Filtro de caminho** com job agregador, se o tempo de execução incomodar.
-6. **Build do firmware ESP32**, caso o componente passe a ser versionado neste repositório.
-7. **Pipeline de CD**, publicando os builds já verificados por este workflow.
+5. **Build do firmware ESP32**, caso o componente passe a ser versionado neste repositório.
+6. **Pipeline de CD**, publicando os builds já verificados por este workflow.
