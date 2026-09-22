@@ -1,80 +1,134 @@
-# Banco de dados
+﻿# Banco de dados
 
-Estrutura das principais entidades do sistema, como elas se relacionam e como o schema evolui sem quebrar produção. Não é preciso documentar cada tabela e cada campo em detalhe: o código e o schema já são a fonte de verdade para isso. O valor aqui é o panorama e o contexto.
+Esta política define como o time deve modelar, alterar, testar, promover e operar o banco de dados da aplicação. O objetivo é permitir evolução contínua sem quebrar versões da aplicação em execução, perder dados ou expor informações sensíveis.
+
+O código da aplicação e o Prisma Schema são a fonte de verdade da estrutura detalhada do banco. Este documento registra o contexto, as regras e o processo que não ficam evidentes apenas no schema.
+
+## Decisão de database
+
+O PostgreSQL é o banco principal do sistema. A escolha atende ao uso predominante de dados relacionais, como usuários, estações, parâmetros, medidas e alertas, além de payloads JSON e informações de localização. O projeto utiliza a imagem `postgis/postgis` no Docker para suportar dados geográficos quando necessário.
+
+O Prisma é utilizado para manter o schema e as migrations versionados junto ao código. O banco local é executado por Docker Compose. Particionamento, TimescaleDB, compressão ou outro mecanismo especializado somente devem ser adotados quando métricas de volume, desempenho ou armazenamento demonstrarem necessidade.
 
 ## Modelo de dados
 
-O que vale registrar:
+O Prisma Schema é a fonte de verdade para tabelas, campos, relacionamentos, índices e restrições. A documentação não deve duplicar cada campo do schema.
 
-- Entidades principais e o relacionamento entre elas — um diagrama entidade-relacionamento simplificado ajuda
-- O que cada entidade representa no negócio, quando o nome não for óbvio
-- Quais dados são sensíveis e exigem cuidado extra — ver [[Entrega contínua e deploy|Entrega-continua-e-deploy]]
-- Convenções de nomenclatura e padrões adotados no schema
-- Regras de retenção e o que acontece na exclusão, quando houver
+O modelo documentado pelo time deve registrar:
 
-<!-- DEFINIR: inserir o diagrama entidade-relacionamento das entidades principais -->
+- as entidades principais e seus relacionamentos, preferencialmente em um diagrama versionado em texto;
+- o significado de cada entidade quando o nome não for suficiente;
+- as convenções de nomenclatura;
+- os dados pessoais ou sensíveis e o tratamento exigido;
+- as regras de retenção, exclusão e integridade;
+- decisões que não são óbvias, como campos duplicados por desempenho, compatibilidade histórica ou limitações de sistemas anteriores.
 
-Prefira formato versionável em texto, pelo mesmo motivo do diagrama de componentes em [[Arquitetura|Arquitetura]]: diagrama que não é revisado junto com o código desatualiza em silêncio.
+O vocabulário do domínio deve ser explícito. O mesmo termo pode ter significados diferentes para áreas diferentes, e registrar o significado adotado evita alterações incorretas. Decisões estruturais relevantes devem ser registradas em um ADR.
 
-### O que o schema não conta
+## Ambientes e configuração
 
-O schema mostra a forma, não o significado. Duas coisas valem estar escritas porque não se descobrem lendo a estrutura.
+Cada ambiente deve possuir banco, credenciais e configuração próprios:
 
-Primeiro, o vocabulário: o mesmo termo costuma significar coisas diferentes para áreas diferentes, e a entidade no banco reflete uma dessas leituras. Registrar qual evita a confusão que só aparece semanas depois.
+- **Desenvolvimento:** banco local reproduzível pelo Docker Compose.
+- **Homologação:** ambiente separado para validar migrations, dados representativos e comportamento da aplicação.
+- **Produção:** banco controlado, com acesso restrito, backup verificado e aplicação de migrations por processo autorizado.
 
-Segundo, as decisões que parecem estranhas: campo duplicado por desempenho, relacionamento que existe por razão histórica, exceção herdada de um sistema anterior. Sem contexto, alguém vai "corrigir" isso e quebrar algo. Mudança estrutural relevante merece um ADR — ver [[Arquitetura|Arquitetura]].
+A conexão deve ser configurada por variáveis de ambiente. A aplicação utiliza `DATABASE_URL`; `SHADOW_DATABASE_URL` é usado pelas operações do Prisma que precisam de um banco de sombra. O arquivo `.env` não deve ser versionado, e credenciais locais não podem ser reutilizadas em ambientes compartilhados ou em produção.
 
-## Mudança de schema: expand / contract
+O acesso deve seguir o princípio do menor privilégio. Usuários da aplicação, desenvolvimento, migrations e operação devem ter apenas as permissões necessárias para sua função.
 
-Toda mudança de contrato de dado em produção segue *parallel change*, em três etapas:
+Dados reais de produção não devem ser copiados diretamente para desenvolvimento ou homologação. Quando forem necessários para testes, devem ser anonimizados ou mascarados, especialmente dados pessoais, credenciais, tokens e informações que possam identificar pessoas ou instalações.
 
-1. **Expand** — adiciona o novo formato ao lado do antigo, sem remover nada. Os dois convivem.
-2. **Migrate** — atualiza os consumidores, um a um, para o novo formato. Cada mudança é um commit pequeno e seguro.
-3. **Contract** — depois que nada mais depende do formato antigo, remove-o.
+## Processo de mudança
 
-Exemplo, renomear `nome` para `nome_completo`: adicionar `nome_completo` mantendo `nome`; fazer a escrita alimentar os dois campos e migrar as leituras uma a uma; remover `nome` quando nada mais o usar.
+Toda alteração estrutural deve ser versionada por uma nova migration e revisada junto com o código. Migrations já aplicadas são imutáveis: nunca se edita uma migration existente para corrigir o histórico; cria-se outra migration.
 
-O detalhe que costuma passar batido é a escrita dupla durante a fase 2. Enquanto houver consumidores nos dois formatos, os dois precisam estar corretos — senão quem ainda lê o campo antigo passa a ver dado desatualizado.
+O fluxo do time é:
 
-### Por que isso é obrigatório sob trunk-based
+1. Definir a necessidade, o impacto, os consumidores afetados e o plano de recuperação.
+2. Alterar o Prisma Schema ou o SQL necessário.
+3. Subir o PostgreSQL local e gerar uma migration nomeada e descritiva com `npx prisma migrate dev --name <descricao>`.
+4. Revisar o SQL gerado, incluindo foreign keys, índices, restrições, cascatas, locks e compatibilidade com dados existentes.
+5. Executar a aplicação, testes unitários e testes funcionais com o banco atualizado.
+6. Ensaiar migrações de dados relevantes com volume próximo do real e medir duração, bloqueios e consumo de recursos.
+7. Versionar schema, migration, código compatível e documentação no mesmo fluxo de revisão.
+8. Promover a mesma migration, sem edição manual, entre homologação e produção usando `npx prisma migrate deploy`.
+9. Verificar logs, saúde da aplicação, consultas críticas e métricas após a aplicação.
 
-Sem a técnica, mudar um contrato exigiria alterar todos os consumidores no mesmo commit — exatamente o tipo de mudança grande e arriscada que a [[Integração contínua|Integracao-continua]] evita.
+Alterações manuais diretamente no banco não fazem parte do processo normal. Uma intervenção emergencial deve ser autorizada, registrada e posteriormente refletida em uma migration idempotente ou em um procedimento operacional versionado.
 
-É também o que torna possível separar a migração do banco da alteração do código: entre um commit e outro existe necessariamente um intervalo em que os dois formatos precisam funcionar. Migração e código na mesma entrega, tudo de uma vez, é o padrão do fluxo anterior.
+O pipeline de CI/CD deve bloquear a promoção quando a migration, os testes, a validação do schema ou as verificações de segurança falharem. A forma exata de autenticação e o responsável pela aprovação em produção ainda devem ser definidos na documentação de entrega contínua e deploy.
 
-### O contract é a etapa que não acontece
+## Compatibilidade: expand, migrate, contract
 
-Expand e migrate resolvem o problema imediato; a partir daí o sistema funciona, e a pressão para terminar desaparece. O resultado é um contrato duplicado permanente, com dois caminhos para a mesma informação e nenhuma indicação de qual é o correto.
+Mudanças que possam afetar consumidores existentes devem seguir três etapas:
 
-Trate o contract como parte da mesma entrega: com responsável, prazo e item registrado na dívida técnica — ver [[Processos da equipe|Processos-da-equipe]].
+1. **Expand:** adicionar o novo formato ao lado do antigo, sem remover o contrato atual.
+2. **Migrate:** atualizar consumidores gradualmente e, quando necessário, manter escrita dupla para que os formatos antigo e novo permaneçam corretos.
+3. **Contract:** remover o formato antigo somente depois de confirmar que nenhum consumidor depende dele.
 
-### Como saber que dá para contrair
+Por exemplo, para renomear `nome` para `nome_completo`, primeiro adiciona-se `nome_completo` mantendo `nome`; depois as escritas alimentam ambos e as leituras migram gradualmente; por fim, `nome` é removido em uma nova migration.
 
-Antes de remover, é preciso ter certeza de que ninguém mais usa o formato antigo. Busca no código resolve para consumidores internos; para os externos, ou para acesso dinâmico, não basta.
+Essa estratégia é obrigatória em um fluxo trunk-based porque versões diferentes podem estar executando ao mesmo tempo. A alteração do banco precisa ser compatível com a versão anterior e com a nova versão da aplicação. O *contract* deve possuir responsável, prazo e item de acompanhamento; caso contrário, o contrato antigo tende a permanecer indefinidamente.
 
-O caminho é instrumentar: registrar cada uso do campo antigo e observar por tempo suficiente para cobrir os casos raros — fechamento de mês, integração que roda semanalmente, cliente que atualiza devagar. Ver [[Monitoramento e observabilidade|Monitoramento-e-observabilidade]].
+Antes do *contract*, buscas no código atendem consumidores internos. Para consumidores externos, acessos dinâmicos ou integrações pouco frequentes, é necessário instrumentar o uso do formato antigo e observar o sistema por tempo suficiente para cobrir esses casos. Contratos públicos exigem comunicação e prazo de migração compatível com os consumidores.
 
-Se o contrato é público, o cronograma deixa de ser só do time: a fase de convivência dura o que for necessário para os consumidores migrarem, e isso precisa ser comunicado com antecedência. Nesses casos o contract pode levar meses. O que não muda é a necessidade de ter uma data e alguém responsável por ela.
+## Migrações de dados
 
-## Migração é a mudança sem volta
+Uma migration que transforma dados é uma mudança potencialmente irreversível. Reverter o código não restaura o estado anterior, portanto o plano de recuperação deve existir antes da execução.
 
-Desligar toggle desfaz comportamento; reverter commit desfaz código. Migração que transformou dado não desfaz nada — o estado anterior já não existe.
+Antes de executar uma migração de dados relevante, o responsável deve:
 
-Por isso a preparação é diferente:
+- ensaiar a operação com volume realista;
+- medir duração, uso de recursos e bloqueios de leitura ou escrita;
+- preferir etapas incrementais e operações aditivas a sobrescritas destrutivas;
+- definir o critério de sucesso, abortamento e recuperação;
+- garantir backup válido e testar o procedimento de restauração;
+- planejar a compatibilidade da aplicação durante toda a operação;
+- comunicar janela, risco e responsável pela decisão de continuidade.
 
-- Ensaiar com volume realista, em ambiente próximo do de produção
-- Saber quanto tempo leva, e se a operação bloqueia leitura ou escrita
-- Ter o caminho de volta definido **antes** de executar
-- Preferir migração que adiciona a migração que sobrescreve
-- Garantir backup verificado — backup que nunca foi restaurado não é backup
+Quando possível, alterações longas devem ser desacopladas da migration estrutural e executadas em lotes controlados, com retomada segura e observabilidade.
 
-<!-- DEFINIR: como as migrações são versionadas e aplicadas (ferramenta, ordem, quem executa em produção) -->
+## Dados sensíveis, retenção e exclusão
 
-## Dados sensíveis
+Para cada dado pessoal ou sensível, deve estar definido quem pode acessá-lo, o que não pode aparecer em logs, como o dado será mascarado em testes, por quanto tempo será mantido e quando será eliminado.
 
-Marque no modelo o que é dado pessoal ou sensível e registre o tratamento esperado: quem pode ler, o que não pode sair em log, o que precisa ser mascarado em ambiente de teste e qual a regra de retenção.
+Logs, métricas, dumps, backups e ambientes de teste devem receber o mesmo cuidado que o banco principal. Segredos, senhas, tokens e dados pessoais não devem ser registrados em texto aberto.
 
-Ambiente de desenvolvimento e homologação com cópia crua de produção é o vazamento mais comum e o mais fácil de evitar. Ver [[Entrega contínua e deploy|Entrega-continua-e-deploy]] e [[Monitoramento e observabilidade|Monitoramento-e-observabilidade]].
+A retenção deve considerar finalidade, volume, crescimento, custo e necessidade de histórico. Para medidas meteorológicas, o time deve avaliar histórico operacional, arquivamento e eventual particionamento com base em métricas reais. Exclusões que afetem histórico ou auditoria devem respeitar foreign keys, cascatas e requisitos de rastreabilidade.
+
+## Backup, recuperação e operação
+
+O volume Docker fornece persistência local, mas não é backup. A estratégia de backup deve definir frequência, retenção, armazenamento, controle de acesso, responsável e procedimento de restauração.
+
+Um backup só é considerado confiável depois de uma restauração testada. Testes periódicos devem verificar se os dados podem ser recuperados dentro do objetivo de recuperação definido pelo time.
+
+O banco deve ser acompanhado quanto a crescimento, espaço disponível, desempenho de consultas, locks, falhas de conexão, erros de migration e integridade. Qualquer mudança relevante na operação deve atualizar esta política e, quando aplicável, o ADR correspondente.
+
+## Responsabilidades no fluxo
+
+- **Autor da mudança:** descreve impacto, cria e testa a migration, prepara o plano de recuperação e atualiza a documentação.
+- **Revisor:** verifica SQL, compatibilidade entre versões, índices, restrições, segurança e cobertura dos testes.
+- **Responsável pela aplicação:** confirma que a versão publicada suporta o estado expandido do banco e que o *contract* não remove consumidores ativos.
+- **Responsável pela operação:** valida backup, janela, permissões, observabilidade e execução controlada nos ambientes compartilhados.
+- **Time:** acompanha métricas pós-migration e registra incidentes, decisões e dívida técnica.
+
+## Checklist de aprovação
+
+- [ ] A necessidade e o impacto foram definidos.
+- [ ] O Prisma Schema foi atualizado quando necessário.
+- [ ] Foi criada uma nova migration.
+- [ ] Nenhuma migration aplicada foi modificada.
+- [ ] O SQL gerado foi revisado.
+- [ ] Foreign keys, índices, restrições e cascatas foram avaliados.
+- [ ] A compatibilidade com versões anteriores foi validada.
+- [ ] A migration foi testada localmente e em homologação.
+- [ ] O impacto em dados existentes, duração e locks foi avaliado.
+- [ ] Há plano de recuperação e backup restaurável.
+- [ ] Dados sensíveis, logs e credenciais foram tratados corretamente.
+- [ ] O responsável e o prazo do *contract* foram registrados, quando aplicável.
+- [ ] A documentação e os ADRs necessários foram atualizados.
+- [ ] O comportamento pós-deploy será acompanhado por métricas e logs.
 
 ---
 
