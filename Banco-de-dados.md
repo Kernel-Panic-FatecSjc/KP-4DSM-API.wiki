@@ -6,9 +6,9 @@ Estrutura das principais entidades do sistema, como elas se relacionam e como o 
 
 PostgreSQL, na imagem `postgis/postgis`, com Prisma mantendo schema e migrations versionados junto do código. O banco local sobe por Docker Compose.
 
-A extensão PostGIS não é enfeite: a ingestão grava a posição da leitura como ponto geográfico, e a migration `20260916141725_adicionar_leituras_brutas_postgis` executa `CREATE EXTENSION`. Com a imagem oficial do Postgres, ela falha — ver [[Integração contínua|Integracao-continua]].
+A extensão PostGIS não é enfeite: a ingestão grava a posição da leitura como ponto geográfico, e a migration `20260916141725_adicionar_leituras_brutas_postgis` executa `CREATE EXTENSION`. Com a imagem oficial do Postgres — ver [[Integração contínua|Integracao-continua]].
 
-Particionamento, TimescaleDB ou compressão só devem entrar quando métricas de volume, desempenho ou armazenamento mostrarem necessidade. Adotar antes disso é pagar complexidade por um problema que ainda não existe.
+Particionamento, TimescaleDB ou compressão só devem entrar quando métricas de volume, desempenho ou armazenamento são uma necessidade atendida diretamente pelo Postgre, além disso o banco é open source facilitando na redução de custo do projeto.
 
 ## Modelo de dados
 
@@ -22,7 +22,6 @@ O que vale registrar:
 
 Hoje o schema tem `Usuario`, `Estacao`, `TipoParametro`, `Parametro`, `Medida`, `Alerta`, `Alarme`, `LeituraBruta` e `LogAuditoria`.
 
-<!-- DEFINIR: inserir o diagrama entidade-relacionamento das entidades principais -->
 
 Prefira formato versionável em texto, pelo mesmo motivo do diagrama de componentes em [[Arquitetura|Arquitetura]]: diagrama que não é revisado junto com o código desatualiza em silêncio.
 
@@ -42,7 +41,6 @@ A avaliação de alerta não está na aplicação: é o trigger `trg_avaliar_ale
 
 Isso tem uma consequência que precisa estar escrita, porque não se descobre lendo o código da API: quem procurar a lógica de alarme no NestJS não vai encontrar. E, como nada no código escreve em `medidas` hoje, o trigger ainda não dispara na prática.
 
-<!-- DEFINIR: onde a conversão de LeituraBruta para Medida vai acontecer — na ingestão, em job separado, ou no próprio banco -->
 
 ## Ambientes e configuração
 
@@ -129,7 +127,6 @@ O volume do Docker dá persistência local, não backup. A estratégia precisa d
 
 E precisa ser testada: backup que nunca foi restaurado é uma suposição, não uma garantia.
 
-<!-- DEFINIR: frequência, retenção e responsável pelo backup; e quando a restauração é testada -->
 
 ## Dados sensíveis e retenção
 
