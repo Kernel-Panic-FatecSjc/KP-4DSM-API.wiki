@@ -96,118 +96,14 @@ Parte dos problemas está fora do alcance do time — dependência de outra áre
 
 ## O caminho de uma história
 
-```mermaid
-flowchart TB
-    subgraph fase1["1 · Entrada e avaliação da demanda"]
-        demanda{{"Demanda bruta"}} --> analise["Análise de requisitos"]
-        analise --> refino["Refino das propostas"]
-        refino --> comite["Comitê de avaliação"]
-    end
-
-    subgraph fase2["2 · Preparação do backlog"]
-        prioriza["Priorização de requisitos"]
-        dor["Montagem do DOR"]
-        selecao["Seleção de requisitos<br/>(montagem do backlog)"]
-        estimativa["Estimativa de esforço"]
-        dod["DOD"]
-        mvp["Definição do MVP"]
-        sprint["Sprint Backlog"]
-        tarefas["Criação de tarefas"]
-    end
-
-    subgraph fase3["3 · Execução"]
-        trabalho["Trabalho na tarefa"]
-        main["Constantes entregas<br/>na branch main"]
-        naotecnicas["Realização de<br/>tasks não técnicas"]
-        unitarios["Realização de<br/>testes unitários"]
-        pipelines["Configuração de pipelines<br/>e testes de integração"]
-        revisao["Revisão por outro desenvolvedor,<br/>seguindo os critérios de aceitação,<br/>políticas de testes etc."]
-        prHomolog["PR para branch<br/>de homologação"]
-    end
-
-    subgraph fase4["4 · Verificação e entrega"]
-        staging["Testes e verificação<br/>em staging"]
-        prRelease["PR para a release"]
-        liveservice["Live Service"]
-        release["Branch release"]
-        health["Health Check"]
-        entregue["Sistema entregue com as<br/>funcionalidades atuais"]
-    end
-
-    comite --> analise
-    comite --> prioriza
-    comite --> dor
-    dor --> selecao
-    prioriza --> selecao
-    selecao --> estimativa
-    estimativa --> dod
-    dod --> mvp
-    dod --> sprint
-    sprint --> tarefas
-    mvp --> tarefas
-    tarefas --> trabalho
-    trabalho --> main
-    trabalho --> naotecnicas
-    trabalho --> staging
-    main --> unitarios
-    naotecnicas --> pipelines
-    unitarios --> revisao
-    revisao --> main
-    revisao --> prHomolog
-    prHomolog --> staging
-    staging --> main
-    staging --> prRelease
-    prRelease --> liveservice
-    liveservice --> release
-    release --> health
-    release --> entregue
-    health --> staging
+```
+Refinamento → Análise e design técnico → Implementação → Code review
+  → Testes → Homologação (quando necessária) → Deploy
 ```
 
+O desenho acima é o recorte técnico. O fluxo completo da equipe — da demanda bruta que chega de fora até o sistema entregue, com o diagrama e a documentação de cada etapa — está em [[Fluxo de desenvolvimento|Fluxo-de-desenvolvimento]].
+
 **Etapa não é fase.** O diagrama mostra ordem lógica, não um portão por caixa. Na prática as etapas se sobrepõem: o teste é escrito junto com a implementação, o review acontece em par enquanto o código é escrito, e o deploy é consequência do build verde. Uma história pequena percorre tudo isso em um dia, várias vezes. Se cada etapa virar entrega formal para a seguinte, o fluxo volta a ser sequencial e o lote cresce em cada fronteira.
-
-**Os quatro retornos.** O que diferencia este fluxo de uma esteira são as setas que voltam. Elas não são exceção nem sinal de erro: são o mecanismo de correção do processo.
-
-| Retorno | Quando acontece | O que significa |
-|---|---|---|
-| Comitê → Análise de requisitos | A proposta não convence, ou falta informação para decidir | A demanda volta para ser reanalisada, não é descartada |
-| Revisão → Entregas na main | O revisor pede ajuste | A correção vira novo commit na main, não uma branch parada |
-| Staging → Entregas na main | A verificação em staging encontra problema | A correção segue o mesmo caminho de qualquer mudança |
-| Health Check → Staging | O check pós-release acusa comportamento fora do esperado | Investiga-se em staging antes de mexer na release |
-
-Um fluxo sem retorno só funciona quando ninguém erra. Um fluxo com retorno em que ninguém volta é o mesmo fluxo, com a seta de enfeite. O que não deve acontecer é a etapa ser **pulada**: requisito que entra no backlog sem passar pela DoR, código que chega à release sem revisão, release que sobe sem health check.
-
-O hexágono inicial é o único ponto de entrada desenhado. Bug em produção não entra por ali — ver [[hotfix|QA]].
-
-### Entrada e avaliação da demanda
-
-**Demanda bruta** é o pedido como ele chega: uma conversa, um e-mail, uma reclamação, uma ideia em reunião. Ainda não é requisito, não tem critério de aceite e frequentemente descreve uma solução em vez do problema. Registrar a demanda na forma original tem valor: quando, meses depois, alguém perguntar por que determinada funcionalidade existe, o texto original responde melhor do que a história já traduzida.
-
-<!-- DEFINIR: por onde a demanda bruta entra (canal, formulário, item no board) e quem é responsável por recebê-la -->
-
-**Análise de requisitos** traduz o pedido em requisito: o que exatamente se quer, para quem, e qual problema isso resolve. É aqui que a solução proposta pelo solicitante é separada do problema que ele tem — frequentemente há um caminho mais simples para o mesmo resultado. A análise produz o problema descrito em termos de quem sente o efeito dele, o escopo do que está dentro e principalmente do que está fora, as dependências e riscos visíveis, e as perguntas ainda sem resposta. Análise que não termina com pergunta nenhuma normalmente não foi feita a fundo.
-
-**Refino das propostas** transforma a demanda analisada em uma ou mais propostas de atendimento, com o que cada uma custa e o que cada uma entrega — é o que dá ao comitê algo comparável para decidir. Refinar aqui não é detalhar tecnicamente até o último caso de borda, porque isso ainda vai custar caro se a demanda for recusada; é chegar ao ponto em que a decisão possa ser tomada com informação suficiente. Proposta boa deixa explícito o que ela **não** cobre, que é o que evita a surpresa três sprints depois.
-
-**Comitê de avaliação** é o ponto de decisão do fluxo, com três caminhos: voltar para análise, quando falta informação ou o escopo não convence; seguir para priorização; ou seguir para montagem do DOR. Os dois últimos acontecem em paralelo e se reencontram na seleção de requisitos. O comitê é também onde a recusa é dita em voz alta — demanda que fica indefinidamente em análise, sem ser aceita nem recusada, consome atenção de todo mundo e não entrega nada.
-
-<!-- DEFINIR: quem compõe o comitê de avaliação, com que frequência ele se reúne e como a decisão é registrada -->
-
-### Preparação do backlog
-
-**Priorização e DOR correm em paralelo.** A priorização define a ordem em que os requisitos aprovados serão atendidos; priorizar é comparar, e lista em que tudo é alta prioridade não é lista priorizada. A montagem do DOR prepara o requisito para poder entrar em desenvolvimento: descrição clara, critérios de aceite escritos, dependências resolvidas. Ver [[Definition of Ready|QA]].
-
-São dois eixos diferentes, e confundi-los é o que mais atrasa sprint: prioridade alta com DOR incompleto faz o item entrar porque é urgente, e a equipe descobre no meio do caminho o que ninguém definiu.
-
-**Seleção de requisitos** é onde os dois eixos se encontram: o backlog é formado pelo que está pronto **e** bem posicionado na ordem. Backlog com itens não prontos no topo obriga a equipe a garimpar, e garimpar é trabalho invisível que ninguém contabiliza.
-
-**Estimativa de esforço** dimensiona os itens selecionados para que o escopo caiba na capacidade real — ver a seção de [[Planning|Processos-da-equipe]] acima. A estimativa vale mais pela conversa que provoca do que pelo número que produz: divergência grande entre duas pessoas quase sempre significa que elas entenderam o requisito de forma diferente, e isso precisa ser resolvido antes do código. Item que a equipe não consegue estimar não está pronto; ele volta ao refinamento ou é fatiado.
-
-**DOD.** Com o escopo estimado, define-se o que significa "pronto" para aqueles itens. No diagrama o DOD aparece antes do sprint porque é aqui que ele é **acordado**; a conferência acontece no fim, quando a tarefa é encerrada. Definir depois de pronto é definir para caber no que já foi feito. Ver [[Definition of Done|QA]].
-
-**Definição do MVP e sprint backlog** caminham juntas: o MVP é o recorte mínimo que já entrega valor e pode ser colocado na frente de alguém; o sprint backlog é o que a equipe se compromete a entregar no ciclo. O MVP delimita o que entra no recorte, o sprint backlog delimita o que cabe no tempo, e as duas restrições juntas formam o escopo real.
-
-**Criação de tarefas** transforma o requisito em trabalho executável: tarefas com responsável, tamanho de um dia ou menos, e referência ao requisito de origem — é essa referência que sustenta a [[cadeia de rastreabilidade|Rastreabilidade-de-requisitos]]. Tarefa que ninguém consegue começar sem antes perguntar alguma coisa ainda não é tarefa, é anotação.
 
 ### Análise e design técnico
 
@@ -232,42 +128,6 @@ Sob trunk-based há uma pergunta a mais: **qual a sequência de commits pequenos
 **Quando travar**, impedimento não espera a próxima daily. Se a dúvida é de escopo, pergunte ao PO; se é técnica, chame alguém do time. Meio dia parado adivinhando custa mais do que qualquer interrupção. Se a implementação revelar que a história estava mal entendida, isso volta para conversa antes de virar código.
 
 **O que não fazer:** guardar o commit até o código ficar bonito (ele fica bonito na main também); aproveitar a mudança para refatorar o arredor (isso é outro commit); criar branch longa "só desta vez"; desabilitar teste que atrapalha em vez de entender por que ele falha.
-
-### Entrega na main, testes e revisão
-
-Do **trabalho na tarefa** saem três tipos de resultado, e o diagrama os separa de propósito: as entregas na `main`, as **tasks não técnicas** e a verificação em staging.
-
-Tasks não técnicas — documentação, alinhamento com quem pediu, ajuste de processo, configuração — são trabalho visível, com tempo reservado, não algo que se faz nas sobras do dia. É delas que sai a **configuração de pipelines e testes de integração**: a esteira que roda em cima de todo commit é construída por alguém, e esse alguém não está entregando funcionalidade naquele dia. Essa caixa não tem seta de saída no diagrama porque não alimenta uma etapa seguinte, alimenta todas. Ver [[Pipeline|Entrega-continua-e-deploy]].
-
-Os **testes unitários** são escritos junto com o código, no mesmo commit ou muito perto dele. São eles que tornam o build auto-testável e, por consequência, tornam possível integrar todo dia sem medo. Entregar na `main` sem teste transfere a verificação para a revisão e para o staging, que são mais lentos e encontram menos. Ver [[Testes|Testes]].
-
-A **revisão por outro desenvolvedor** lê o que foi entregue à luz dos critérios de aceite, das políticas de teste e das convenções do projeto. Dela saem dois caminhos, e os dois estão no diagrama: ajuste, que volta como novo commit na `main`, ou seguir, abrindo o **PR para a branch de homologação**. O detalhe de como revisar está em [[Code review|Processos-da-equipe]], logo abaixo.
-
-**Por que a revisão volta para a main, e não para uma branch.** É a diferença entre este fluxo e o modelo de feature branch. O ajuste pedido na revisão não reabre um ramo separado: vira um commit novo, pequeno, que segue o mesmo caminho do anterior. Assim a `main` continua sendo o único lugar onde o estado atual do sistema existe por inteiro, e ninguém precisa perguntar qual branch tem a versão boa. Ver [[Trunk-based|Integracao-continua]].
-
-### Verificação e entrega
-
-**Testes e verificação em staging.** Três setas chegam nesta caixa — do PR de homologação, do trabalho na tarefa e do health check — o que a torna o ponto de convergência da verificação. Verifica-se o comportamento de ponta a ponta com dados realistas, que a feature toggle correspondente liga e desliga sem efeito colateral, que a mudança não quebrou nada fora do escopo, e que os critérios de aceite foram atendidos de fato e não apenas no teste automatizado. Encontrou problema, a seta volta para as entregas na `main`.
-
-Staging não substitui teste automatizado: cobre o que é caro ou arriscado demais para verificar só em produção, não o que já deveria estar coberto pela pirâmide. Roteiro manual que se repete a cada release deveria estar automatizado. Ver [[Ambientes|Entrega-continua-e-deploy]] e [[Homologação|QA]].
-
-Note que [[QA|QA]] trata homologação dedicada como reservada a mudanças de maior risco, justamente para não recriar o lote que a integração diária desmonta, enquanto no diagrama todo código passa pelo PR de homologação. Vale decidir qual das duas leituras vale.
-
-<!-- DEFINIR: a branch de homologação é obrigatória para toda mudança, ou apenas para as de maior risco? E quem assina a verificação em staging? -->
-
-**PR para a release** é o pedido de promoção do que passou em staging para a linha de entrega, e o último ponto em que uma mudança ainda pode ser barrada antes de virar versão. Ver [[Release branch|Entrega-continua-e-deploy]].
-
-**Live Service** é a etapa entre aprovar esse PR e ter a branch de release — onde a versão é preparada. Alguma coisa acontece ali: versionamento, changelog, aprovação de negócio sobre o que entra, conferência final do DOD dos itens incluídos, preparação de migração de dados quando houver. Enquanto isso não estiver escrito, é o ponto do fluxo em que a entrega pode travar sem que ninguém saiba explicar por quê. Nome sem procedimento continua sendo etapa que cada um executa do seu jeito.
-
-<!-- DEFINIR: o que o Live Service faz entre o PR para a release e a branch release, quem executa e quem aprova -->
-
-**Branch release** é a linha a partir da qual a versão é publicada, e dela saem duas coisas ao mesmo tempo: o sistema entregue e o health check. Em trunk-based, a branch de release é um corte da `main`, não um lugar onde se desenvolve — correção que precisa entrar nela vai primeiro para a `main` e é trazida de lá; o contrário deixa a `main` sem a correção e cria a próxima versão com o mesmo bug já resolvido.
-
-**Health check** verifica que o sistema publicado está de pé e se comportando. Não é o mesmo que "o deploy terminou sem erro": deploy bem-sucedido com sistema respondendo errado é o caso que esta caixa existe para pegar. Ver [[Monitoramento e observabilidade|Monitoramento-e-observabilidade]]. Se o check acusar problema, o diagrama manda de volta para staging — investiga-se em ambiente controlado antes de mexer no que está no ar; quando o impacto em produção não permite esperar, o caminho é desligar a feature toggle correspondente e só então investigar.
-
-<!-- DEFINIR: quais indicadores compõem o health check e por quanto tempo ele é acompanhado após a release -->
-
-**Sistema entregue** não é o mesmo que encerrado. Os itens só se fecham quando o DOD foi conferido e a rastreabilidade reflete o que entrou na versão.
 
 ## Code review
 

@@ -14,6 +14,7 @@
 - [[Testes|Testes]]
 - [[Monitoramento e observabilidade|Monitoramento-e-observabilidade]]
 - [[QA|QA]]
+- [[Fluxo de desenvolvimento|Fluxo-de-desenvolvimento]]
 - [[Processos da equipe|Processos-da-equipe]]
 - [[Rastreabilidade de requisitos|Rastreabilidade-de-requisitos]]
 - [[Documentação e onboarding|Documentacao-e-onboarding]]

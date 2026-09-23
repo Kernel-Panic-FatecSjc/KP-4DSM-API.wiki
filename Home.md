@@ -17,6 +17,7 @@ Arquitetura do projeto, processos do time e documentação de engenharia. Use a 
 ## Qualidade e processo
 
 - **[[QA|QA]]** — papel, critérios de aceite, Definition of Ready e of Done, homologação, bugs e hotfix
+- **[[Fluxo de desenvolvimento|Fluxo-de-desenvolvimento]]** — o fluxo completo da equipe em diagrama, com a documentação de cada etapa, da demanda bruta à entrega
 - **[[Processos da equipe|Processos-da-equipe]]** — papéis, cerimônias, fluxo de uma história, code review, padrão de commit e dívida técnica
 - **[[Rastreabilidade de requisitos|Rastreabilidade-de-requisitos]]** — cadeia, identificadores, matriz, automação e auditoria
 - **[[Documentação e onboarding|Documentacao-e-onboarding]]** — onde cada coisa é documentada, escrita de história, setup e glossário
