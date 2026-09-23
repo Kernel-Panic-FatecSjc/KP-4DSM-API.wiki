@@ -254,16 +254,17 @@ Push direto para `main` e abertura ou atualização de Pull Request que aponte p
 | `backend` | Backend (NestJS) | Lint, verificação de tipos e build da API. |
 | `frontend` | Frontend (Next.js) | Lint, verificação de tipos e build da aplicação. |
 | `migrations` | Banco e Migrations | Aplica as migrations num Postgres real e verifica a consistência entre elas e o `schema.prisma`. |
+| `testes` | Testes (NestJS) | Testes unitários e, com um Postgres real, testes funcionais da API. |
 
-O `alteracoes` roda primeiro e sozinho; os outros três dependem dele e rodam em paralelo, em runners separados e independentes. A falha de um não interfere no outro.
+O `alteracoes` roda primeiro e sozinho; os outros quatro dependem dele e rodam em paralelo, em runners separados e independentes. A falha de um não interfere no outro.
 
 | O PR altera | Rodam |
 |---|---|
 | `frontend/**` | Frontend |
-| `kernelpanic-backend/**` fora de `prisma/` | Backend |
-| `kernelpanic-backend/prisma/**` ou `prisma7.config.ts` | Backend e Banco e Migrations |
+| `kernelpanic-backend/**` fora de `prisma/` | Backend e Testes |
+| `kernelpanic-backend/prisma/**` ou `prisma7.config.ts` | Backend, Testes e Banco e Migrations |
 | `.github/workflows/**` | todos — a mudança é nas próprias regras |
-| só README, `docs/` ou outros arquivos da raiz | nenhum dos três |
+| só README, `docs/` ou outros arquivos da raiz | nenhum dos demais |
 
 Em push para a `main` o filtro não se aplica: tudo roda. A `main` é a referência de integração, e o status dela precisa cobrir o projeto inteiro, não só o que o último commit tocou.
 
@@ -278,6 +279,22 @@ Em push para a `main` o filtro não se aplica: tudo roda. A `main` é a referên
 | 5 | Lint | `npm run lint` → `oxlint src/ test/` | padrões de código, promessa não aguardada |
 | 6 | Typecheck | `npm run typecheck` → `tsc --noEmit` | incompatibilidade de tipos, import quebrado |
 | 7 | Build | `npm run build` → `nest build` | falha de compilação e de emissão |
+
+### Etapas do job `testes`
+
+Este job sobe o mesmo `postgis/postgis:16-3.4` como *service container* e roda em **Node 24**, não no 20 dos demais:
+
+| # | Etapa | Comando | O que detecta |
+|---|---|---|---|
+| 1 | Checkout | `actions/checkout@v4` | — |
+| 2 | Configuração do Node | `actions/setup-node@v4`, versão 24, cache de npm | — |
+| 3 | Instalar dependências | `npm ci` | lockfile dessincronizado |
+| 4 | Gerar Prisma Client | `npm run prisma:generate` | schema inválido |
+| 5 | Testes unitários | `npm run test` | regressão de lógica |
+| 6 | Aplicar migrations | `npx prisma migrate deploy` | migration que não aplica em banco vazio |
+| 7 | Testes funcionais | `npm run test:functional` | regressão de comportamento da API, contra um Postgres real |
+
+Os testes unitários rodam antes das migrations de propósito: eles não dependem do banco, então falham mais rápido e mais barato.
 
 ### Etapas do job `frontend`
 
@@ -352,6 +369,14 @@ O `tsconfig.json` do frontend inclui `next-env.d.ts` e `.next/types/**`, e os do
 Backend e frontend verificam código. O job `migrations` verifica uma coisa de natureza diferente: se o histórico de alterações do banco é aplicável e coerente. Ele precisa de um Postgres rodando e leva mais tempo.
 
 Mantê-lo separado significa que a falha aparece nomeada no Pull Request — quem vê "Banco e Migrations" em vermelho já sabe onde procurar, sem abrir log.
+
+### Por que o job de testes roda em Node 24 e os outros no 20
+
+`@nestjs/common@12` é ESM-only, e o `require` do sandbox do Jest só delega para o `require(esm)` nativo a partir do Node 24.9. Em Node 20, toda spec que importe `@nestjs/common` falha com *"Must use import to load ES Module"*.
+
+Os demais jobs seguem no Node 20 porque lint, typecheck e build **não executam** o código — apenas o analisam. Só o job que roda os testes precisa da versão mais nova, e isolá-lo evita arrastar a mudança de runtime para o resto do pipeline antes da hora.
+
+Essa divergência é dívida técnica consciente: quando o projeto subir para Node 24 por inteiro, ela some. Vale registrar para que ninguém "uniformize" as versões sem entender por que elas diferem.
 
 ### Por que a imagem `postgis/postgis` e não `postgres`
 
@@ -478,10 +503,11 @@ Em Settings → Branches → regra do `main`, marque **Require status checks to 
 - `Detectar alterações`
 - `Backend (NestJS)`
 - `Frontend (Next.js)`
+- `Testes (NestJS)`
 - `Banco e Migrations`
 - `Padrão de commit e PR`
 
-Os três do meio podem aparecer como *Skipped* quando o PR não toca a parte correspondente. Isso conta como sucesso e não impede o merge.
+Os quatro do meio podem aparecer como *Skipped* quando o PR não toca a parte correspondente. Isso conta como sucesso e não impede o merge.
 
 Sem isso, o pipeline apenas informa o resultado, mas não impede o merge de código quebrado.
 
@@ -509,7 +535,7 @@ Build quebrado no branch principal é prioridade máxima. Para diagnosticar: aba
 
 Na ordem em que fazem sentido:
 
-1. **Testes automatizados**, quando houver suíte escrita. O job pode reaproveitar o service container do `migrations` para os testes de integração
+1. ~~**Testes automatizados**~~ — feito: o job `testes` roda a suíte unitária e a funcional contra um Postgres real. O que falta é cobertura, não infraestrutura
 2. **Verificação de formatação** com `prettier --check`. Depende de um commit dedicado que formate a base — hoje 33 arquivos do backend divergem do `.prettierrc`, e o gate nasceria vermelho. O melhor momento é logo após um merge geral
 3. **Normalização de fim de linha** com `.gitattributes` (`* text=auto eol=lf`). Sem ela, quem usa Windows recebe o working tree com CRLF e qualquer comparação byte a byte acusa 100% dos arquivos
 4. **Verificação de segurança**: `dependency-review-action` para dependência com vulnerabilidade conhecida e varredura de segredo commitado

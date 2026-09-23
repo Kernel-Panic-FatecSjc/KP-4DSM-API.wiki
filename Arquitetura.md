@@ -2,6 +2,16 @@
 
 Documentação viva do sistema: como ele é estruturado, como os dados fluem e quais decisões moldaram isso. Esta página é específica do produto e serve de esqueleto para o time preencher e manter.
 
+## Documentos do projeto
+
+| Documento | Onde |
+|---|---|
+| Mapeamento de requisitos | [Google Docs](https://docs.google.com/document/d/1frMW0sgRZHtlSRYKZFOMzRDGUbtX_9m7-jq2fE_68Kc/edit) · [PDF no repo](https://github.com/Kernel-Panic-FatecSjc/KP-4DSM-API/blob/main/docs/Mapeamento%20de%20Requisitos%20-%20Kernel%20Panic.pdf) |
+| Product Backlog | [PDF no repo](https://github.com/Kernel-Panic-FatecSjc/KP-4DSM-API/blob/main/docs/Product%20Backlog%204%C2%BADSM%20-%20Kernel%20Panic.pdf) |
+| Estratégia de testes (Defesa Civil — enchentes e deslizamentos) | [PDF no repo](https://github.com/Kernel-Panic-FatecSjc/KP-4DSM-API/blob/main/docs/Estrategia_Testes_Defesa_Civil_Enchentes_Deslizamentos%203.pdf) |
+| Visão do produto, dor do cliente e instalação | [README do repositório](https://github.com/Kernel-Panic-FatecSjc/KP-4DSM-API/blob/main/README.md) |
+
+
 ## Documente o que muda devagar
 
 Documentação de arquitetura desatualizada é pior do que a ausência dela, porque engana quem confia. A defesa contra isso não é disciplina, é escolher bem o que registrar: página que descreve o sistema em detalhe fino desatualiza sozinha em semanas; página que explica limites, responsabilidades e o porquê das escolhas continua válida por anos.
@@ -20,7 +30,13 @@ Ponto de entrada para quem quer entender o sistema em alto nível. Deve conter:
 - **Fronteiras do sistema** — o que é responsabilidade deste sistema e o que é de outro
 - **Onde encontrar o quê** — mapa rápido de onde ficam as partes mais importantes do código
 
-<!-- DEFINIR: preencher com o sistema real -->
+**Propósito.** Plataforma de monitoramento e alerta de desastres naturais para a Defesa Civil: cadastro de estações meteorológicas com sensores parametrizáveis, ingestão de leituras, dashboard em tempo real e disparo automático de alarmes quando uma medida cruza o limite configurado.
+
+**Stack.** API em NestJS + Prisma sobre PostgreSQL com PostGIS; frontend em Next.js; coleta em campo por datalogger ESP32. Monorepo com `kernelpanic-backend/` e `frontend/frontend/`.
+
+**Onde fica o quê.** Cada módulo do backend vive em `kernelpanic-backend/src/<modulo>/` com controller, service e DTOs próprios: `autenticacao`, `usuarios`, `estacoes`, `ingestao`, `alarmes`, `alertas`, `dashboard`. O acesso ao banco é centralizado em `src/prisma/prisma.service.ts`, e o schema e as migrations em `prisma/`.
+
+<!-- DEFINIR: fronteiras do sistema — o que é responsabilidade desta plataforma e o que é de outro órgão/sistema -->
 
 ## Diagrama de componentes
 
@@ -36,16 +52,49 @@ Prefira ferramenta versionável em texto, como Mermaid ou PlantUML, em vez de im
 
 ```mermaid
 flowchart LR
-    Cliente[App cliente] -->|HTTP| API[API]
-    API -->|SQL| DB[(Banco principal)]
-    API -->|publica| Fila[[Fila de eventos]]
-    Fila --> Worker[Worker de processamento]
-    Worker -->|HTTP| Parceiro{{Serviço externo}}
+    ESP32{{"Datalogger ESP32<br/>(estação em campo)"}} -->|"POST /ingestao/telemetria<br/>header x-chave-estacao"| API
+    ESP32 -.->|"GET /ingestao/estacoes/:vid/parametros"| API
+
+    Browser["Frontend Next.js<br/>(navegador)"] -->|"HTTP + JWT em cookie"| API
+
+    subgraph API["API NestJS"]
+        direction TB
+        Auth["autenticacao<br/>login, guards, JWT"]
+        Ingestao["ingestao<br/>telemetria + parâmetros"]
+        Estacoes["estacoes"]
+        Usuarios["usuarios"]
+        Alarmes["alarmes"]
+        Alertas["alertas"]
+        Dashboard["dashboard"]
+        Prisma["prisma<br/>(PrismaService)"]
+    end
+
+    Auth --> Prisma
+    Ingestao --> Prisma
+    Estacoes --> Prisma
+    Usuarios --> Prisma
+    Alarmes --> Prisma
+    Alertas --> Prisma
+    Dashboard --> Prisma
+
+    Prisma -->|SQL| DB[("PostgreSQL + PostGIS")]
+
+    subgraph DB_interno["Dentro do banco"]
+        Bruta["leituras_brutas<br/>payload + ponto PostGIS"]
+        Medidas["medidas"]
+        Trigger[["trg_avaliar_alerta_medida<br/>AFTER INSERT → Alarme"]]
+        Bruta -. "conversão ainda não implementada" .-> Medidas
+        Medidas --> Trigger
+    end
+
+    DB --- DB_interno
 ```
 
-A wiki do GitHub renderiza Mermaid diretamente, então o diagrama pode viver no texto da página em vez de em anexo.
+Como ler: a API é um monólito modular NestJS; cada módulo expõe seu próprio controller e acessa o banco pelo `PrismaService`. O datalogger publica em `POST /ingestao/telemetria`, que responde `202 Accepted` e é protegido pelo header `x-chave-estacao` — quando `INGESTAO_CHAVE_API` não está configurada, o guard libera a rota e apenas registra um aviso no log. A ingestão grava somente `leituras_brutas`, com o ponto geográfico montado via PostGIS; a conversão de leitura bruta em `medidas` ainda não existe no código, e é a lacuna atual da cadeia. A avaliação de alerta não é feita na aplicação: é o trigger `trg_avaliar_alerta_medida`, disparado `AFTER INSERT ON medidas`, que gera o alarme quando o limite configurado é cruzado.
 
-<!-- DEFINIR: substituir o exemplo acima pelo diagrama real do sistema -->
+A wiki do GitHub renderiza Mermaid diretamente, então o diagrama vive no texto da página em vez de em anexo — e é revisado junto com o código que ele descreve.
+
+<!-- DEFINIR: se existir a imagem original da arquitetura (Drive, Figma, draw.io), linkar aqui ao lado do diagrama -->
 
 ## Integrações externas
 
