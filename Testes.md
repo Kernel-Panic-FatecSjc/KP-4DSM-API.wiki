@@ -1,107 +1,444 @@
-# Testes
+# Testes — SIGVIA
 
-Testar não é etapa separada no fim. É parte de como o código é escrito, e é o que viabiliza o build auto-testável e o build de dez minutos descritos em [[Integração contínua|Integracao-continua]].
+## 1. Objetivo
 
-## Onde isso acontece no fluxo
+A estratégia de testes do SIGVIA tem como objetivo verificar se o sistema funciona conforme o comportamento esperado e se as principais regras e integrações continuam funcionando após alterações no código.
 
-O teste vai no mesmo commit da mudança, ou muito perto dele. Não existe momento posterior reservado para escrever teste: deixado para depois, ele compete com trabalho novo e perde. Isso está na Definition of Done justamente para não depender de disciplina individual — ver [[QA|QA]].
-
-Antes de empurrar, a suíte roda localmente. Depois, roda no pipeline para valer.
-
-Sob trunk-based, a suíte é o que substitui a branch como rede de proteção. Por isso a pergunta ao escrever não é "quanto isso cobre?", e sim "se alguém quebrar isto daqui a seis meses, algum teste falha?".
-
-## Pirâmide de testes
-
-```
-        /\
-       /  \      E2E (poucos, lentos, caros)
-      /----\
-     /      \    Integração (moderados)
-    /--------\
-   /          \  Unitários (muitos, rápidos, baratos)
-  /------------\
-```
-
-**Unitários** são rápidos e baratos de escrever e manter, e por isso formam a maioria, cobrindo lógica de negócio isolada. **Integração** verifica que as peças conversam entre si: banco, filas, chamadas entre módulos. **Ponta a ponta** valida o fluxo completo do ponto de vista do usuário, mas é lento, caro de manter e mais frágil — fica reservado aos fluxos mais críticos.
-
-### O critério real é custo e velocidade
-
-A pirâmide não é sobre nomenclatura. O que importa é ter muitos testes rápidos e estáveis e poucos testes lentos e frágeis, independentemente de como cada categoria é chamada. Discussão sobre onde termina o unitário e começa o de integração rende pouco; as perguntas úteis são quanto tempo esse teste leva, com que frequência ele falha por motivo alheio à mudança, e quanto trabalho dá mantê-lo.
-
-### Cada nível encontra uma coisa diferente
-
-Não é hierarquia de qualidade, é divisão de trabalho. O unitário pega erro de lógica; o de integração pega erro de contrato entre as peças, que é onde mora o conflito semântico; o de ponta a ponta pega o fluxo que não fecha, mesmo com todas as partes corretas.
-
-Cobertura alta só na base deixa passar o segundo tipo, que é justamente o mais comum em sistema com muitas partes.
-
-### Sinal de pirâmide invertida
-
-Quando a maior parte da cobertura vem de testes de ponta a ponta, o build de dez minutos fica inviável e a suíte fica frágil, quebrando por motivos não relacionados à mudança.
-
-Isso costuma indicar que a lógica de negócio não está isolada o bastante para ser testada em unidade. Nesse caso o problema é de desenho, não da suíte: a solução é extrair a regra para onde ela possa ser exercitada sozinha, não escrever mais testes de fluxo completo.
-
-Teste de ponta a ponta é indispensável para o caminho que, se quebrar, para o negócio: login, checkout, o fluxo principal do produto. Poucos, bem escolhidos, sempre verdes. Se um desses ficar intermitente, precisa ser consertado ou removido, nunca tolerado.
-
-## O que faz um teste ser bom
-
-A cobertura existe para dar confiança de integrar rápido, não para bater porcentagem. Cobertura de 100% com testes ruins vale menos que 70% com testes que realmente pegam regressão.
-
-**Teste bom verifica comportamento.** Teste que executa o código sem afirmar nada sobre o resultado infla a métrica e não protege ninguém. Um critério prático: quebre o comportamento de propósito e veja se algum teste falha. Se nenhum falhar, a cobertura daquele trecho é decorativa.
-
-**Teste acoplado à implementação atrapalha.** Teste que conhece detalhe interno — ordem de chamadas, estrutura privada, nome de método intermediário — quebra a cada refatoração, mesmo quando o comportamento não muda. O time aprende que mudar código dá trabalho de arrumar teste, e passa a evitar refatorar. Isso é especialmente caro sob trunk-based, em que a integração frequente depende de mudanças pequenas e seguras.
-
-**Teste flaky é bug de prioridade alta**, não inconveniente. O dano não é a falha em si, é o que ela ensina: depois de algumas vezes, o time passa a reexecutar o build por reflexo, e uma falha verdadeira vira mais uma que "deve ser aquele teste chato de novo". As opções são consertar ou remover, com prazo. Conviver é a pior das três.
-
-## Testes que rodam no pre-commit
-
-Um subconjunto pequeno e muito rápido de verificações que roda localmente antes de o commit ser criado. Feedback quase instantâneo, antes de chegar ao pipeline.
-
-**Cabe aqui:** lint e formatação automática; testes unitários rápidos relacionados ao arquivo alterado; checagem de segredo commitado por acidente.
-
-**Não cabe aqui:** qualquer coisa que demore mais que alguns segundos. Pre-commit lento faz as pessoas pularem o hook com `--no-verify`, o que anula o propósito — e quem pula uma vez tende a pular sempre.
-
-Prefira corrigir a bloquear: formatação e ordenação de importação podem ser aplicadas automaticamente, em vez de recusar o commit. Reserve o bloqueio para o que exige decisão humana — teste falhando, segredo detectado.
-
-O hook não substitui o pipeline. Ele roda na máquina de quem commita, com a configuração e o estado daquela máquina; existe para encurtar o ciclo de feedback, não para garantir nada. A verificação que vale é a do pipeline, que roda igual para todos, sobre o código integrado.
-
-Antes de empurrar para a main, vale rodar a suíte de commit localmente — é o que evita a maior parte das quebras. Isso não precisa ser hook: hook de push que demora minutos incomoda tanto quanto pre-commit lento, e o hábito funciona melhor que a obrigação neste caso.
-
-<!-- DEFINIR: como os hooks são instalados e mantidos sincronizados entre as máquinas do time -->
-
-## Suíte de commit vs. suíte noturna
-
-Nem todo teste consegue rodar dentro do orçamento do build de dez minutos. Separar as suítes por frequência resolve o conflito sem perder cobertura.
-
-**Suíte de commit** roda a cada push e bloqueia o merge. Cobre a base da pirâmide: unitários e integração mais rápida. Precisa terminar dentro da meta de dez minutos.
-
-**Suíte noturna** roda em horário agendado, ou por gatilho manual, sem bloquear ninguém. Cobre o que é lento: fluxo completo de ponta a ponta, desempenho e carga, compatibilidade mais ampla.
-
-### O critério da separação
-
-O que fica no commit é o que precisa impedir a integração de código quebrado. O que vai para a noturna é o que verifica propriedades mais amplas do sistema e cuja falha não exige parar a main na hora.
-
-Velocidade é o fator prático, mas não é o critério em si. Teste rápido que verifica algo secundário pode sair da suíte de commit; teste um pouco mais lento que cobre o caminho crítico do produto deveria ficar.
-
-Cada teste movido para a noturna aumenta a janela em que um problema pode passar despercebido: até doze horas, mais o tempo até alguém olhar. E a falha chega quando várias mudanças já foram integradas, o que torna a identificação da causa mais cara. Por isso a suíte noturna não é destino de teste incômodo — antes de mover, vale tentar torná-lo mais rápido ou substituí-lo por verificação equivalente na base da pirâmide.
-
-### Quando a suíte noturna quebra
-
-Não trava todo mundo, mas precisa ser investigada no mesmo dia, antes que se acumule e vire ruído que o time aprende a ignorar. Suíte noturna vermelha há semanas é pior que não ter suíte noturna: consome recurso, ocupa espaço no painel e não informa nada.
-
-Como a falha cobre um conjunto de commits, o primeiro passo é reduzir o intervalo suspeito, não ler o log inteiro em busca de inspiração. Depois de identificar, vale a pergunta de sempre: dava para essa falha ter aparecido na suíte de commit?
-
-<!-- DEFINIR: quem verifica o resultado da suíte noturna, e em que momento do dia -->
-
-## Quando um bug escapa
-
-Bug que chegou a produção passou por uma lacuna na suíte. O reflexo útil é escrever primeiro o teste que reproduz a falha, ver esse teste falhar e só então corrigir. Além de garantir que a correção funciona, isso impede a volta do mesmo problema e melhora a suíte no ponto em que ela comprovadamente estava fraca.
-
-## O que não automatizar
-
-Nem tudo compensa. Fluxo que muda toda semana, verificação visual de layout e exploração de usabilidade costumam custar mais em manutenção do que entregam em proteção. O critério é o mesmo de sempre: quanto custa manter esse teste, comparado ao prejuízo de o problema passar despercebido.
-
-Teste manual continua existindo. Automação cobre o que se sabe verificar; exploração cobre o que ninguém pensou em perguntar, e é onde aparecem problemas de fluxo e de clareza — ver [[QA|QA]]. O que não deve sobreviver é o roteiro manual repetido a cada release: isso é candidato à automação.
+A estratégia utiliza principalmente **Testes Unitários, Testes de Integração e Testes E2E**, seguindo a Pirâmide de Testes. A maior quantidade de testes deve estar nos níveis mais rápidos e específicos, enquanto os testes de integração e E2E validam o funcionamento conjunto do sistema.
 
 ---
 
-[[Inicio|Home]]
+## 2. O que é uma unidade?
+
+Uma **unidade** é uma parte isolada do código que pode ser testada individualmente.
+
+No SIGVIA, uma unidade pode ser:
+
+* Um método;
+* Uma função;
+* Uma classe;
+* Uma regra de negócio;
+* Uma função de conversão de dados;
+* Uma validação.
+
+Por exemplo, a função responsável por calcular o nível de risco pode ser testada sem precisar executar o banco de dados ou outro serviço.
+
+---
+
+## 3. Teste Unitário
+
+O teste unitário verifica uma unidade de código de forma **isolada**.
+
+As dependências externas, como banco de dados, APIs e outros serviços, devem ser substituídas por **mocks ou stubs** quando necessário.
+
+O teste deve ser:
+
+* Rápido;
+* Determinístico;
+* Isolado;
+* Fácil de identificar quando falha.
+
+### O que testar
+
+No SIGVIA, devem ser testados principalmente:
+
+* Cálculo do índice de risco;
+* Classificação do risco: baixo, moderado, alto e crítico;
+* Validação de latitude e longitude;
+* Parsing e transformação de GeoJSON;
+* Cálculo de distância e área;
+* Conversão das leituras dos sensores;
+* Regras de disparo de alertas;
+* Regra de não duplicação de alertas.
+
+Esses exemplos estão definidos na estratégia original do projeto.
+
+### Exemplo simples
+
+```text
+Dado:
+Declividade = 38°
+Chuva acumulada = 180 mm
+
+Quando:
+O sistema calcula o risco
+
+Então:
+O resultado deve ser CRÍTICO
+```
+
+O teste não precisa acessar banco ou API. Ele deve verificar somente se a regra de cálculo produz o resultado esperado.
+
+---
+
+## 4. Teste de Integração
+
+O teste de integração verifica se **dois ou mais componentes funcionam corretamente juntos**.
+
+Diferentemente do teste unitário, aqui algumas dependências reais podem ser utilizadas, como banco de dados ou comunicação entre serviços.
+
+### O que testar
+
+No SIGVIA:
+
+* Aplicação com MongoDB;
+* Consultas geoespaciais;
+* Comunicação entre `risco-service` e `clima-service`;
+* Comunicação com APIs externas simuladas;
+* Fluxo do `alerta-service`;
+* Comunicação do Raspberry Pi com os serviços;
+* Formato e contrato dos dados enviados entre componentes.
+
+Por exemplo:
+
+```text
+Sensor
+   ↓
+geo-data-service
+   ↓
+risco-service
+   ↓
+alerta-service
+```
+
+O teste de integração verifica se esses componentes conseguem trocar informações corretamente.
+
+### Regra importante
+
+Mesmo quando for necessário testar uma API externa, **não devemos depender da API real** durante os testes automatizados.
+
+A API pode ser simulada utilizando ferramentas como **MSW**, permitindo testar situações normais, erros e timeout sem depender da disponibilidade do serviço externo.
+
+---
+
+## 5. Teste E2E
+
+O teste E2E (**End-to-End**) verifica o funcionamento de um fluxo completo do sistema.
+
+Ele deve representar uma utilização real da aplicação.
+
+Exemplo no SIGVIA:
+
+```text
+Dados climáticos recebidos
+        ↓
+Cálculo do risco
+        ↓
+Classificação do risco
+        ↓
+Geração do alerta
+        ↓
+Notificação
+        ↓
+Exibição no dashboard
+```
+
+O objetivo é verificar se o fluxo completo funciona corretamente, e não apenas uma função isolada.
+
+Por ser mais lento e mais sujeito a problemas de ambiente, o E2E deve ser utilizado em uma quantidade menor que os testes unitários e de integração.
+
+---
+
+## 6. Pirâmide de Testes
+
+A estratégia do SIGVIA utiliza aproximadamente:
+
+| Tipo       | Proporção | Objetivo                              |
+| ---------- | --------: | ------------------------------------- |
+| Unitário   |       70% | Validar regras e funções isoladas     |
+| Integração |       20% | Validar comunicação entre componentes |
+| E2E        |       10% | Validar fluxos completos              |
+
+A ideia é manter a maior parte dos testes rápidos e específicos, utilizando testes de integração e E2E para validar as partes que dependem da interação entre componentes.
+
+---
+
+## 7. Como escrever um teste
+
+Os testes devem seguir o padrão **AAA — Arrange, Act, Assert**.
+
+### Arrange — Preparar
+
+Definir os dados necessários para o teste.
+
+### Act — Executar
+
+Executar a função ou operação que está sendo testada.
+
+### Assert — Verificar
+
+Verificar se o resultado obtido é o resultado esperado.
+
+Exemplo:
+
+```text
+Arrange:
+Definir declividade de 38° e chuva de 180 mm.
+
+Act:
+Executar o cálculo de risco.
+
+Assert:
+Verificar se o resultado é CRÍTICO.
+```
+
+Esse padrão deve ser utilizado para deixar os testes organizados e fáceis de entender.
+
+---
+
+# 8. Critérios de Teste
+
+Todo teste deve possuir um comportamento esperado que possa ser verificado.
+
+Um critério de teste deve responder:
+
+**O que está sendo testado?**
+
+**Qual condição está sendo utilizada?**
+
+**Qual resultado esperamos?**
+
+Exemplo:
+
+```text
+CA-01
+
+Dado que a declividade e a chuva estejam em níveis elevados
+
+Quando o sistema calcular o índice de risco
+
+Então o nível de risco deve ser classificado como CRÍTICO
+```
+
+Outro exemplo:
+
+```text
+CA-02
+
+Dado que uma área já possua um alerta recente
+
+Quando uma nova ocorrência equivalente for processada
+
+Então o sistema não deve gerar um alerta duplicado
+```
+
+Os critérios precisam ser objetivos e verificáveis. Cada critério deve possuir um teste correspondente. A própria documentação de QA do projeto também estabelece que critérios de aceite devem ser testáveis e numerados para permitir rastreabilidade.
+
+---
+
+## 9. Casos normais e casos de borda
+
+Não devemos testar somente o funcionamento esperado.
+
+Também devem ser considerados casos de borda, como:
+
+* Coordenada inválida;
+* Valor de chuva igual a zero;
+* Valor muito alto de chuva;
+* Declividade no limite do intervalo;
+* Dados GeoJSON incompletos;
+* API indisponível;
+* Timeout;
+* Sensor enviando dados inválidos;
+* Tentativa de gerar alerta duplicado;
+* Dados ausentes.
+
+Os casos de borda são importantes porque representam situações em que o sistema pode apresentar comportamento diferente do esperado.
+
+---
+
+## 10. Testes com dados geográficos
+
+Como o SIGVIA trabalha com dados geoespaciais, os testes precisam verificar também:
+
+* Latitude e longitude;
+* Sistema de coordenadas;
+* GeoJSON;
+* Pontos dentro ou fora de áreas;
+* Interseção entre geometrias;
+* Distância e área;
+* Consultas espaciais.
+
+Para esses testes podem ser utilizados **dados sintéticos** ou pequenos conjuntos de dados públicos.
+
+Os valores utilizados nos testes devem ser controlados para que o resultado esperado seja conhecido.
+
+Também deve ser considerada uma pequena tolerância em cálculos de ponto flutuante quando necessário.
+
+---
+
+## 11. Critérios para considerar um teste correto
+
+Um teste deve:
+
+* Ter um objetivo claro;
+* Possuir dados de entrada definidos;
+* Possuir resultado esperado;
+* Ser reproduzível;
+* Não depender de dados reais desnecessários;
+* Não depender de serviços externos reais;
+* Verificar apenas o comportamento que está sendo testado;
+* Cobrir também situações de erro quando forem relevantes.
+
+### Para testes unitários
+
+O teste deve conseguir executar a unidade isoladamente.
+
+### Para testes de integração
+
+O teste deve verificar a comunicação real entre os componentes envolvidos.
+
+### Para testes E2E
+
+O teste deve representar um fluxo completo do sistema.
+
+---
+
+## 12. Cobertura de testes
+
+A cobertura indica quanto do código está sendo executado pelos testes.
+
+As metas definidas para o SIGVIA são:
+
+| Área                         |  Meta |
+| ---------------------------- | ----: |
+| Regras de negócio (`domain`) | ≥ 85% |
+| Código geoespacial           | ≥ 80% |
+| Cliente/Repository           | ≥ 60% |
+| Controller                   | ≥ 60% |
+
+A camada de regras de negócio possui a maior exigência porque concentra comportamentos importantes do sistema.
+
+Uma alteração em uma regra crítica deve vir acompanhada de um teste automatizado correspondente.
+
+---
+
+## 13. Ferramentas
+
+### TypeScript / React
+
+* **Vitest** — execução dos testes;
+* **Testing Library** — testes de componentes React;
+* **MSW** — simulação de APIs;
+* **Testcontainers** — execução de dependências reais em containers;
+* **Supertest** — testes de APIs HTTP.
+
+### Raspberry Pi / C
+
+* **Unity** — testes unitários;
+* **CMock** — criação de mocks;
+* **Ceedling** — execução e organização dos testes.
+
+Essas são as ferramentas previstas na estratégia do SIGVIA.
+
+---
+
+# 14. Organização dos arquivos de teste
+
+Os testes devem seguir uma nomenclatura clara.
+
+### Teste unitário
+
+```text
+risco.test.ts
+```
+
+### Teste de integração
+
+```text
+risco.integration.test.ts
+```
+
+A separação permite identificar rapidamente qual tipo de teste está sendo executado.
+
+---
+
+# 15. Quando criar um teste?
+
+Sempre que uma alteração modificar um comportamento que precisa ser protegido.
+
+Exemplos:
+
+```text
+Nova regra de cálculo
+        ↓
+Criar/alterar teste unitário
+```
+
+```text
+Nova integração entre serviços
+        ↓
+Criar teste de integração
+```
+
+```text
+Alteração em fluxo completo
+        ↓
+Avaliar necessidade de teste E2E
+```
+
+Quando um bug é corrigido, deve ser criado um teste de regressão para garantir que o mesmo problema não volte a acontecer. Essa prática também está prevista na documentação de QA do projeto.
+
+---
+
+# 16. Testes no CI
+
+Os testes devem ser executados automaticamente no pipeline de integração contínua.
+
+A ideia é que uma alteração no código seja validada antes de ser considerada concluída.
+
+O fluxo esperado é:
+
+```text
+Alteração no código
+       ↓
+Testes Unitários
+       ↓
+Testes de Integração
+       ↓
+Verificação de cobertura
+       ↓
+Testes adicionais quando necessários
+       ↓
+CI aprovado
+```
+
+Se uma regra crítica for alterada sem o teste correspondente, a alteração não deve ser considerada completa.
+
+---
+
+# 17. Relação entre Testes e QA
+
+O QA não substitui os testes automatizados.
+
+No projeto, QA está relacionado principalmente à definição dos critérios que precisam ser testados, identificação de casos de borda, validação de comportamentos e investigação de problemas que a automação não cobre.
+
+A documentação específica de QA contém as regras de **Critérios de Aceite, Definition of Ready, Definition of Done, homologação e gestão de bugs**.
+
+**Documentação de QA:**
+
+[QA — Kernel-Panic-FatecSjc/KP-4DSM-API Wiki](https://github.com/Kernel-Panic-FatecSjc/KP-4DSM-API/wiki/QA?utm_source=chatgpt.com)
+
+---
+
+# 18. Resumo para a equipe
+
+De forma simples:
+
+> **Teste Unitário:** verifica uma parte isolada do código.
+
+> **Teste de Integração:** verifica se diferentes partes do sistema funcionam juntas.
+
+> **Teste E2E:** verifica um fluxo completo do sistema.
+
+> **AAA:** prepara os dados, executa a ação e verifica o resultado.
+
+> **Critério de teste:** define exatamente o comportamento que deve ser validado.
+
+> **Caso de borda:** verifica situações fora do caminho normal.
+
+> **Cobertura:** mostra quanto do código está sendo exercitado pelos testes.
+
+> **Teste de regressão:** garante que um problema corrigido não volte a acontecer.
+
+A regra principal é: **todo comportamento importante deve possuir um teste que demonstre que ele funciona conforme o esperado.**
