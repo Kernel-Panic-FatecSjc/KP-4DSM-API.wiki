@@ -1,154 +1,55 @@
-# Banco de dados
+# Política de Banco de Dados - DATA PANIC
 
-Estrutura das principais entidades do sistema, como elas se relacionam e como o schema evolui sem quebrar produção. Não é preciso documentar cada tabela e cada campo em detalhe: o código e o `schema.prisma` já são a fonte de verdade para isso. O valor aqui é o panorama, o contexto e o processo.
+A estrutura do banco de dados evolui junto com a aplicação. Para garantir que essa evolução respeite nosso fluxo de trabalho (sem quebrar a pipeline de CI, o ambiente de Staging ou a Produção), adotamos o banco de dados como código, gerido via Prisma, e sujeito às mesmas regras de qualidade (DoR, DoD e Code Review) de qualquer tarefa técnica.
 
-## A escolha do banco
+Não documentamos cada tabela ou coluna nesta Wiki: o `schema.prisma` e as *migrations* são a fonte da verdade. O valor deste documento é o contexto, as regras de negócio e o processo de mudança.
 
-PostgreSQL, na imagem `postgis/postgis`, com Prisma mantendo schema e migrations versionados junto do código. O banco local sobe por Docker Compose.
+## 1. A Escolha do Banco e Ferramental
 
-A extensão PostGIS não é enfeite: a ingestão grava a posição da leitura como ponto geográfico, e a migration `20260916141725_adicionar_leituras_brutas_postgis` executa `CREATE EXTENSION`. Com a imagem oficial do Postgres — ver [[Integração contínua|Integracao-continua]].
+* **Banco:** PostgreSQL com a extensão PostGIS (oficial). Necessário pois a ingestão de leituras brutas exige o registro de posições geográficas precisas.
+* **ORM e Migrations:** Prisma. O schema e as migrations vivem no repositório do código e são versionados junto com ele.
+* **Ambiente Local:** O banco sobe via Docker Compose para garantir que todo desenvolvedor tenha o mesmo ambiente desde o dia 1.
 
-Particionamento, TimescaleDB ou compressão só devem entrar quando métricas de volume, desempenho ou armazenamento são uma necessidade atendida diretamente pelo Postgre, além disso o banco é open source facilitando na redução de custo do projeto.
+## 2. Modelo de Dados e Contexto de Negócio
 
-## Modelo de dados
+O schema mostra o formato, mas não a intenção. Detalhes que o time e o Product Owner definiram na etapa de **Descoberta e Requisitos** precisam estar claros:
 
-O que vale registrar:
+* **Vocabulário da Domínio:** Existe diferença entre `LeituraBruta` (o que o dispositivo envia) e `Medida` (o que o sistema reconhece como válido). Confundir os dois destrói a rastreabilidade do dado. O mesmo vale para `Alerta` (a regra configurada) e `Alarme` (a ocorrência gerada).
+* **Regras de Negócio no Banco:** A avaliação de alertas não ocorre no NestJS, mas sim em uma *trigger* (`trg_avaliar_alerta_medida`) no PostgreSQL. Desenvolvedores atuando em tarefas técnicas precisam saber disso, pois alterações nessa regra exigem validação de SQL e não apenas de TypeScript.
 
-- Entidades principais e o relacionamento entre elas — um diagrama entidade-relacionamento simplificado ajuda
-- O que cada entidade representa no negócio, quando o nome não for óbvio
-- Quais dados são sensíveis e exigem cuidado extra
-- Convenções de nomenclatura e padrões adotados no schema
-- Regras de retenção e o que acontece na exclusão
+## 3. Processo de Mudança de Schema (Integrado ao Fluxo de 7 Etapas)
 
-Hoje o schema tem `Usuario`, `Estacao`, `TipoParametro`, `Parametro`, `Medida`, `Alerta`, `Alarme`, `LeituraBruta` e `LogAuditoria`.
+Toda alteração estrutural no banco de dados é uma **Tarefa Técnica**, filha de uma *User Story* e vinculada a um Requisito no Jira. O fluxo ocorre da seguinte forma:
 
+1. **Branch (Execução):** A branch nasce a partir da `main` com a nomenclatura padronizada (`SCRUM-{ID}`).
+2. **Geração da Migration:** O desenvolvedor altera o `schema.prisma` e gera o SQL com `npx prisma migrate dev --name <descricao>`.
+3. **Pull Request e CI:** A abertura do PR com a nomenclatura `SCRUM-{ID}` dispara a Pipeline de CI. A pipeline sobe um banco efêmero, aplica as migrations e roda os testes de integração.
+4. **Code Review:** O revisor tem o dever de ler o arquivo SQL gerado pelo Prisma. Ele deve checar se há *locks* perigosos, perda de dados, ausência de índices e verificar se as convenções foram seguidas.
+5. **Staging e Validação:** Após aprovado no Code Review, a branch sofre deploy no ambiente de Homologação (Staging). A migration roda automaticamente lá. O sistema é testado de forma integrada para o **Aceite do PO**.
+6. **Merge na Main:** Estando a *Definition of Done (DoD)* satisfeita (testes passando, PO aprovando), a branch é mergeada e deletada. A migration torna-se imutável.
+7. **Release em Produção:** O deploy em produção (via tag de release a partir da `main`) aplica o comando `npx prisma migrate deploy`. Se o *Health Check* falhar, há rollback de aplicação (lembrando que rollback de banco exige intervenção estruturada, conforme tópico de *Expand/Contract*).
 
-Prefira formato versionável em texto, pelo mesmo motivo do diagrama de componentes em [[Arquitetura|Arquitetura]]: diagrama que não é revisado junto com o código desatualiza em silêncio.
+## 4. Evolução Segura: O Padrão Expand / Contract
 
-### O que o schema não conta
+Como adotamos Integração Contínua e fluxos ágeis, **nunca fazemos mudanças destrutivas de uma só vez** (ex: renomear uma coluna em uso). Toda mudança de contrato que afeta a produção segue 3 fases, divididas em tarefas separadas no Backlog:
 
-O schema mostra a forma, não o significado. Duas coisas valem estar escritas porque não se descobrem lendo a estrutura.
+* **1. Expand:** Cria-se o formato novo ao lado do antigo. A aplicação é ajustada (via PR) para escrever em ambos, mas continua lendo do antigo.
+* **2. Migrate:** Uma nova tarefa técnica altera o código para ler apenas do novo formato e um script ou migration de dados atualiza os registros antigos.
+* **3. Contract:** Quando nenhum sistema ou consulta depende do formato antigo, ele é removido em um novo PR. Essa etapa **deve** ser criada como um ticket no Sprint Backlog (Dívida Técnica) para não ser esquecida.
 
-Primeiro, o vocabulário: o mesmo termo costuma significar coisas diferentes para áreas diferentes, e a entidade no banco reflete uma dessas leituras. O caso mais importante aqui é a distinção entre `LeituraBruta` e `Medida` — a primeira é **o que o dispositivo enviou**, a segunda é **o que o sistema reconheceu como leitura válida**. Elas não são a mesma coisa, e confundi-las apaga a procedência do dado.
+## 5. Ambientes, Dados Sensíveis e Backups
 
-Vale o mesmo para `Alerta` e `Alarme`: `Alerta` é a **regra** configurada; `Alarme` é a **ocorrência** que a regra gerou.
+Seguindo as políticas de segurança e a etapa de Operação do fluxo:
 
-Segundo, as decisões que parecem estranhas: campo duplicado por desempenho, relacionamento que existe por razão histórica, exceção herdada de um sistema anterior. Sem contexto, alguém vai "corrigir" isso e quebrar algo. Mudança estrutural relevante merece um ADR — ver [[Arquitetura|Arquitetura]].
+* **Isolamento Total:** Cada ambiente (Desenvolvimento, Staging, Produção) tem banco, credenciais e `.env` independentes. A permissão de acesso respeita o princípio do menor privilégio.
+* **Tratamento de Dados Pessoais/Sensíveis:** Dados reais de produção jamais descem para o ambiente local do desenvolvedor de forma bruta. Quando for necessário reproduzir um bug (etapa de *Feedback*), os dados devem ser anonimizados ou mascarados previamente.
+* **Backups:** A etapa de *Health Check* e Operação pressupõe que há backups automatizados de Produção. Um backup só é confiável se for testado periodicamente.
 
-### Regra de negócio que vive no banco
+## 6. Definition of Done (DoD) de Banco de Dados
 
-A avaliação de alerta não está na aplicação: é o trigger `trg_avaliar_alerta_medida`, `AFTER INSERT ON medidas`, que gera o alarme quando o limite configurado é cruzado.
+Para uma tarefa técnica que envolve alterações de banco de dados ser aprovada no Code Review e mergeada, ela deve cumprir:
 
-Isso tem uma consequência que precisa estar escrita, porque não se descobre lendo o código da API: quem procurar a lógica de alarme no NestJS não vai encontrar. E, como nada no código escreve em `medidas` hoje, o trigger ainda não dispara na prática.
-
-
-## Ambientes e configuração
-
-Cada ambiente tem banco, credenciais e configuração próprios: **desenvolvimento** reproduzível por Docker Compose, **homologação** para validar migrations com dados representativos, e **produção** com acesso restrito, backup verificado e migrations aplicadas por processo autorizado.
-
-A conexão vem de variável de ambiente: `DATABASE_URL` para a aplicação e `SHADOW_DATABASE_URL` para as operações do Prisma que precisam do banco de sombra. O `.env` não é versionado — só o `.env.example`, sem valores reais.
-
-Acesso segue o menor privilégio: aplicação, desenvolvimento, migrations e operação não precisam das mesmas permissões.
-
-**Dado de produção não é copiado cru para outro ambiente.** Quando for necessário para teste, vai anonimizado ou mascarado. Ambiente de desenvolvimento com cópia bruta de produção é o vazamento mais comum e o mais fácil de evitar.
-
-## Processo de mudança
-
-Toda alteração estrutural é versionada por uma migration nova e revisada junto com o código:
-
-1. Definir a necessidade, o impacto, os consumidores afetados e o plano de volta
-2. Alterar o `schema.prisma` ou escrever o SQL necessário
-3. Gerar a migration com `npx prisma migrate dev --name <descricao>`
-4. **Revisar o SQL gerado** — foreign keys, índices, restrições, cascatas, locks e compatibilidade com o dado que já existe
-5. Rodar aplicação e testes com o banco atualizado
-6. Ensaiar migração de dado relevante com volume próximo do real
-7. Versionar schema, migration, código compatível e documentação no mesmo PR
-8. Promover a **mesma** migration, sem edição manual, com `npx prisma migrate deploy`
-9. Verificar logs, saúde e consultas críticas depois de aplicar
-
-### Migration aplicada é imutável
-
-O Prisma grava o checksum de cada migration na tabela `_prisma_migrations` e aborta se o arquivo mudar depois de aplicado. O motivo é que a alteração nunca chega a quem já aplicou: o banco de quem rodou antes fica com o SQL antigo, e um banco criado do zero recebe o novo. Mesmo commit, dois comportamentos.
-
-Migrations são append-only, como commit já enviado: a correção é uma migration nova. O pipeline verifica isso e bloqueia o merge — ver [[Integração contínua|Integracao-continua]].
-
-Alteração manual direta no banco não faz parte do processo. Intervenção emergencial precisa ser autorizada, registrada e depois refletida numa migration.
-
-## Mudança de contrato: expand / contract
-
-Toda mudança de contrato de dado em produção segue *parallel change*, em três etapas:
-
-1. **Expand** — adiciona o novo formato ao lado do antigo, sem remover nada. Os dois convivem.
-2. **Migrate** — atualiza os consumidores, um a um. Cada mudança é um commit pequeno e seguro.
-3. **Contract** — depois que nada mais depende do formato antigo, remove-o.
-
-Exemplo, renomear `nome` para `nome_completo`: adicionar `nome_completo` mantendo `nome`; fazer a escrita alimentar os dois campos e migrar as leituras uma a uma; remover `nome` quando nada mais o usar.
-
-O detalhe que costuma passar batido é a escrita dupla durante a fase 2. Enquanto houver consumidores nos dois formatos, os dois precisam estar corretos — senão quem ainda lê o campo antigo passa a ver dado desatualizado.
-
-### Por que isso é obrigatório sob trunk-based
-
-Sem a técnica, mudar um contrato exigiria alterar todos os consumidores no mesmo commit — exatamente o tipo de mudança grande e arriscada que a [[Integração contínua|Integracao-continua]] evita.
-
-É também o que torna possível separar a migração do banco da alteração do código: entre um commit e outro existe necessariamente um intervalo em que os dois formatos precisam funcionar, porque versões diferentes da aplicação podem estar rodando ao mesmo tempo.
-
-### O contract é a etapa que não acontece
-
-Expand e migrate resolvem o problema imediato; a partir daí o sistema funciona, e a pressão para terminar desaparece. O resultado é um contrato duplicado permanente, com dois caminhos para a mesma informação e nenhuma indicação de qual é o correto.
-
-Trate o contract como parte da mesma entrega: com responsável, prazo e item registrado na dívida técnica — ver [[Processos da equipe|Processos-da-equipe]].
-
-### Como saber que dá para contrair
-
-Antes de remover, é preciso ter certeza de que ninguém mais usa o formato antigo. Busca no código resolve para consumidores internos; para os externos, ou para acesso dinâmico, não basta.
-
-O caminho é instrumentar: registrar cada uso do campo antigo e observar por tempo suficiente para cobrir os casos raros — fechamento de mês, integração que roda semanalmente, cliente que atualiza devagar. Ver [[Monitoramento e observabilidade|Monitoramento-e-observabilidade]].
-
-Se o contrato é público, o cronograma deixa de ser só do time, e o contract pode levar meses. O que não muda é a necessidade de ter uma data e alguém responsável por ela.
-
-## Migração é a mudança sem volta
-
-Desligar toggle desfaz comportamento; reverter commit desfaz código. Migração que transformou dado não desfaz nada — o estado anterior já não existe.
-
-Por isso a preparação é diferente:
-
-- Ensaiar com volume realista, em ambiente próximo do de produção
-- Saber quanto tempo leva, e se a operação bloqueia leitura ou escrita
-- Ter o caminho de volta definido **antes** de executar
-- Preferir migração que adiciona a migração que sobrescreve
-- Definir o critério de sucesso, de abortar e de recuperar
-- Garantir backup verificado
-
-Quando possível, desacople a transformação longa da migration estrutural e execute em lotes controlados, com retomada segura.
-
-### Backup só é backup depois de restaurado
-
-O volume do Docker dá persistência local, não backup. A estratégia precisa definir frequência, retenção, onde fica, quem acessa, quem responde por ela e qual o procedimento de restauração.
-
-E precisa ser testada: backup que nunca foi restaurado é uma suposição, não uma garantia.
-
-
-## Dados sensíveis e retenção
-
-Marque no modelo o que é dado pessoal ou sensível e registre o tratamento esperado: quem pode ler, o que não pode sair em log, o que precisa ser mascarado em ambiente de teste e qual a regra de retenção.
-
-O mesmo cuidado vale para o que sai do banco — logs, métricas, dumps, backups e ambientes de teste. Ver [[Monitoramento e observabilidade|Monitoramento-e-observabilidade]].
-
-A retenção precisa considerar finalidade, volume, crescimento e necessidade de histórico. Para medida meteorológica isso é decisão de produto, não só técnica: histórico operacional, arquivamento e eventual particionamento devem ser decididos com base em volume real. Exclusão que afete histórico ou auditoria precisa respeitar foreign keys, cascatas e os requisitos de [[Rastreabilidade de requisitos|Rastreabilidade-de-requisitos]].
-
-## Antes de aprovar uma mudança de banco
-
-- [ ] Necessidade, impacto e consumidores afetados estão definidos
-- [ ] Existe migration nova, e nenhuma migration já aplicada foi editada
-- [ ] O SQL gerado foi revisado (FKs, índices, restrições, cascatas, locks)
-- [ ] A compatibilidade com a versão anterior da aplicação foi validada
-- [ ] O impacto em dado existente, a duração e os locks foram avaliados
-- [ ] Há plano de recuperação e backup restaurável
-- [ ] Dados sensíveis, logs e credenciais foram tratados
-- [ ] O responsável e o prazo do *contract* estão registrados, quando aplicável
-- [ ] Documentação e ADR atualizados
-- [ ] O comportamento pós-deploy será acompanhado
-
----
-
-[[Inicio|Home]]
+* [ ] A rastreabilidade está correta (Branch e PR com `SCRUM-{ID}` e linkados no Jira).
+* [ ] A nova migration gerada pelo Prisma não foi alterada manualmente após rodar no ambiente de dev.
+* [ ] Mudanças de dados críticos ou contratos seguiram o fluxo *Expand/Contract* (se for a fase Contract, garantir que o Expand já está em produção há pelo menos uma release).
+* [ ] Testes de integração da pipeline de CI (que usam o banco) estão passando em verde.
