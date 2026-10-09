@@ -240,15 +240,15 @@ Esse vínculo entre commit e requisito é o que sustenta a rastreabilidade descr
 | Documento | Local | Responsável | Quando Atualizar |
 |---|---|---|---|
 | Visão Geral do Sistema | Repositório GitHub | PO/DevOps | Quando houver alterações relevantes no sistema, funcionalidades ou objetivo do projeto |
-| Arquitetura | GitHub Wiki | DevOps | Quando houver alteração na arquitetura, serviços, integrações ou tecnologias utilizadas |
+| Arquitetura | GitHub Wiki/Repositório GitHub | DevOps | Quando houver alteração na arquitetura, serviços, integrações ou tecnologias utilizadas |
 | Banco de Dados | Google Docs | DevOps | Quando houver alterações nas entidades, relacionamentos, estrutura ou modelo de persistência |
 | Testes | GitHub Wiki | DevOps/QA | Quando houver alteração na estratégia, ferramentas, casos ou procedimentos de teste |
-| Documentação de desenvolvimento da equipe | Google Docs/GitHub Wiki | DevOps | Quando houver mudanças em padrões, metodologias, ferramentas, branches, commits, PRs ou fluxos |
+| Documentação de desenvolvimento da equipe | Google Docs/Repositório GitHub | DevOps | Quando houver mudanças em padrões, metodologias, ferramentas, branches, commits, PRs ou fluxos |
 | Documentação de Requisitos | Google Docs | PO | Quando houver criação, alteração ou remoção de requisitos, épicos, User Stories ou regras de negócio |
 | Documentação da API | Google Docs/Repositório GitHub | DevOps | Quando houver criação ou alteração de endpoints, métodos HTTP, parâmetros, requisições, respostas ou autenticação |
 | Documentação do Usuário Final | Repositório GitHub | DevOps | Quando houver alteração nas funcionalidades ou procedimentos utilizados pelo usuário |
 | CI/CD | GitHub Wiki | DevOps | Quando houver alteração nos pipelines, processos de integração, build, validação ou deploy |
-| Rastreabilidade de Requisitos | GitHub Wiki | PO/DevOps | Quando houver alteração em requisitos, User Stories, implementações ou entregas |
+| Rastreabilidade de Requisitos | GitHub Wiki/Repositório GitHub | PO/DevOps | Quando houver alteração em requisitos, User Stories, implementações ou entregas |
 
 ## 9. Critérios para manutenção
 
