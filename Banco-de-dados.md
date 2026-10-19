@@ -1,55 +1,369 @@
-# Política de Banco de Dados - DATA PANIC
+# **Política de Banco de Dados — DATA PANIC**
 
-A estrutura do banco de dados evolui junto com a aplicação. Para garantir que essa evolução respeite nosso fluxo de trabalho (sem quebrar a pipeline de CI, o ambiente de Staging ou a Produção), adotamos o banco de dados como código, gerido via Prisma, e sujeito às mesmas regras de qualidade (DoR, DoD e Code Review) de qualquer tarefa técnica.
+## **Objetivo**
 
-Não documentamos cada tabela ou coluna nesta Wiki: o `schema.prisma` e as *migrations* são a fonte da verdade. O valor deste documento é o contexto, as regras de negócio e o processo de mudança.
+A estrutura do banco de dados evolui junto com a aplicação. Para garantir que essa evolução ocorra de forma segura, rastreável e compatível com os ambientes de Desenvolvimento, Staging e Produção, adotamos a abordagem de **Banco de Dados como Código (Database as Code)**, gerenciado por meio do Prisma e sujeito às mesmas regras de qualidade, Definition of Ready (DoR), Definition of Done (DoD) e Code Review aplicadas às demais tarefas técnicas.
 
-## 1. A Escolha do Banco e Ferramental
+O `schema.prisma` e as migrations versionadas no repositório são as principais fontes de referência para a estrutura e o histórico de alterações do banco. Objetos específicos do PostgreSQL, como triggers e funções, também devem ser mantidos sob versionamento e revisão.
 
-* **Banco:** PostgreSQL com a extensão PostGIS (oficial). Necessário pois a ingestão de leituras brutas exige o registro de posições geográficas precisas.
-* **ORM e Migrations:** Prisma. O schema e as migrations vivem no repositório do código e são versionados junto com ele.
-* **Ambiente Local:** O banco sobe via Docker Compose para garantir que todo desenvolvedor tenha o mesmo ambiente desde o dia 1.
+Este documento estabelece as regras de negócio, os padrões técnicos, os controles de segurança e os procedimentos necessários para garantir a integridade, a disponibilidade e a rastreabilidade dos dados.
 
-## 2. Modelo de Dados e Contexto de Negócio
+## **1\. Banco de Dados e Ferramental**
 
-O schema mostra o formato, mas não a intenção. Detalhes que o time e o Product Owner definiram na etapa de **Descoberta e Requisitos** precisam estar claros:
+### **1.1. Tecnologia adotada**
 
-* **Vocabulário da Domínio:** Existe diferença entre `LeituraBruta` (o que o dispositivo envia) e `Medida` (o que o sistema reconhece como válido). Confundir os dois destrói a rastreabilidade do dado. O mesmo vale para `Alerta` (a regra configurada) e `Alarme` (a ocorrência gerada).
-* **Regras de Negócio no Banco:** A avaliação de alertas não ocorre no NestJS, mas sim em uma *trigger* (`trg_avaliar_alerta_medida`) no PostgreSQL. Desenvolvedores atuando em tarefas técnicas precisam saber disso, pois alterações nessa regra exigem validação de SQL e não apenas de TypeScript.
+* **Banco de dados:** PostgreSQL com a extensão PostGIS, necessária para armazenar e consultar posições geográficas precisas durante a ingestão e o processamento das leituras.  
+* **ORM e migrations:** Prisma, utilizado para gerenciar o schema e o histórico de alterações estruturais.  
+* **SQL personalizado:** utilizado quando necessário para recursos específicos do PostgreSQL que não são representados integralmente pelo Prisma, incluindo triggers, funções e outras estruturas de banco.  
+* **Ambiente local:** banco disponibilizado via Docker Compose, garantindo padronização entre os ambientes de desenvolvimento.  
+* **Versionamento:** schema, migrations, scripts auxiliares e demais objetos SQL devem ser versionados no repositório do projeto.
 
-## 3. Processo de Mudança de Schema (Integrado ao Fluxo de 7 Etapas)
+### **1.2. Padronização dos ambientes**
 
-Toda alteração estrutural no banco de dados é uma **Tarefa Técnica**, filha de uma *User Story* e vinculada a um Requisito no Jira. O fluxo ocorre da seguinte forma:
+As versões do PostgreSQL, PostGIS, Prisma e das dependências relevantes devem ser fixadas e documentadas.
 
-1. **Branch (Execução):** A branch nasce a partir da `main` com a nomenclatura padronizada (`SCRUM-{ID}`).
-2. **Geração da Migration:** O desenvolvedor altera o `schema.prisma` e gera o SQL com `npx prisma migrate dev --name <descricao>`.
-3. **Pull Request e CI:** A abertura do PR com a nomenclatura `SCRUM-{ID}` dispara a Pipeline de CI. A pipeline sobe um banco efêmero, aplica as migrations e roda os testes de integração.
-4. **Code Review:** O revisor tem o dever de ler o arquivo SQL gerado pelo Prisma. Ele deve checar se há *locks* perigosos, perda de dados, ausência de índices e verificar se as convenções foram seguidas.
-5. **Staging e Validação:** Após aprovado no Code Review, a branch sofre deploy no ambiente de Homologação (Staging). A migration roda automaticamente lá. O sistema é testado de forma integrada para o **Aceite do PO**.
-6. **Merge na Main:** Estando a *Definition of Done (DoD)* satisfeita (testes passando, PO aprovando), a branch é mergeada e deletada. A migration torna-se imutável.
-7. **Release em Produção:** O deploy em produção (via tag de release a partir da `main`) aplica o comando `npx prisma migrate deploy`. Se o *Health Check* falhar, há rollback de aplicação (lembrando que rollback de banco exige intervenção estruturada, conforme tópico de *Expand/Contract*).
+A pipeline de CI deve utilizar uma configuração compatível com a versão de banco prevista para o ambiente de destino, evitando divergências de comportamento entre Desenvolvimento, Staging e Produção.
 
-## 4. Evolução Segura: O Padrão Expand / Contract
+Atualizações dessas dependências devem ser tratadas como mudanças técnicas, com testes e revisão antes da implantação.
 
-Como adotamos Integração Contínua e fluxos ágeis, **nunca fazemos mudanças destrutivas de uma só vez** (ex: renomear uma coluna em uso). Toda mudança de contrato que afeta a produção segue 3 fases, divididas em tarefas separadas no Backlog:
+## **2\. Modelo de Dados e Regras de Negócio**
 
-* **1. Expand:** Cria-se o formato novo ao lado do antigo. A aplicação é ajustada (via PR) para escrever em ambos, mas continua lendo do antigo.
-* **2. Migrate:** Uma nova tarefa técnica altera o código para ler apenas do novo formato e um script ou migration de dados atualiza os registros antigos.
-* **3. Contract:** Quando nenhum sistema ou consulta depende do formato antigo, ele é removido em um novo PR. Essa etapa **deve** ser criada como um ticket no Sprint Backlog (Dívida Técnica) para não ser esquecida.
+O schema define a estrutura dos dados, mas as regras de negócio e o significado das entidades devem permanecer documentados.
 
-## 5. Ambientes, Dados Sensíveis e Backups
+### **2.1. Vocabulário do domínio**
 
-Seguindo as políticas de segurança e a etapa de Operação do fluxo:
+O time deve preservar a distinção entre os seguintes conceitos:
 
-* **Isolamento Total:** Cada ambiente (Desenvolvimento, Staging, Produção) tem banco, credenciais e `.env` independentes. A permissão de acesso respeita o princípio do menor privilégio.
-* **Tratamento de Dados Pessoais/Sensíveis:** Dados reais de produção jamais descem para o ambiente local do desenvolvedor de forma bruta. Quando for necessário reproduzir um bug (etapa de *Feedback*), os dados devem ser anonimizados ou mascarados previamente.
-* **Backups:** A etapa de *Health Check* e Operação pressupõe que há backups automatizados de Produção. Um backup só é confiável se for testado periodicamente.
+* **LeituraBruta:** informação original enviada pelo dispositivo, preservada para rastreabilidade.  
+* **Medida:** dado processado e reconhecido pelo sistema como válido.  
+* **Alerta:** regra ou configuração que determina uma condição a ser monitorada.  
+* **Alarme:** ocorrência gerada quando uma condição configurada é identificada.
 
-## 6. Definition of Done (DoD) de Banco de Dados
+Alterações nessas entidades devem considerar os impactos sobre a ingestão, o processamento, a auditoria e os consumidores dos dados.
 
-Para uma tarefa técnica que envolve alterações de banco de dados ser aprovada no Code Review e mergeada, ela deve cumprir:
+### **2.2. Regras de negócio executadas no banco**
 
-* [ ] A rastreabilidade está correta (Branch e PR com `SCRUM-{ID}` e linkados no Jira).
-* [ ] A nova migration gerada pelo Prisma não foi alterada manualmente após rodar no ambiente de dev.
-* [ ] Mudanças de dados críticos ou contratos seguiram o fluxo *Expand/Contract* (se for a fase Contract, garantir que o Expand já está em produção há pelo menos uma release).
-* [ ] Testes de integração da pipeline de CI (que usam o banco) estão passando em verde.
+A avaliação de alertas ocorre por meio da trigger PostgreSQL `trg_avaliar_alerta_medida`, e não exclusivamente na camada NestJS.
+
+Consequentemente:
+
+* Mudanças nessa regra exigem revisão do SQL envolvido.  
+* Os testes de integração devem validar o comportamento da trigger.  
+* A revisão deve considerar a consistência dos dados, os efeitos colaterais e o desempenho.  
+* Alterações na estrutura das tabelas relacionadas devem preservar a compatibilidade com a trigger.  
+* A ausência, falha ou comportamento incorreto da trigger deve ser detectado pelos testes automatizados pertinentes.
+
+Objetos SQL críticos devem ter sua criação, alteração e remoção registradas em migrations versionadas.
+
+## **3\. Processo de Mudança de Schema**
+
+Toda alteração estrutural deve ser registrada como uma Tarefa Técnica, vinculada a uma User Story e ao respectivo requisito no Jira.
+
+O processo segue as etapas abaixo.
+
+### **3.1. Branch e rastreabilidade**
+
+1. Criar uma branch a partir da `main`, seguindo a nomenclatura `SCRUM-{ID}`.  
+2. Vincular a branch e o Pull Request ao requisito e à tarefa técnica no Jira.  
+3. Descrever no PR o objetivo da mudança, os impactos esperados e os riscos identificados.
+
+### **3.2. Alteração do schema e geração da migration**
+
+O desenvolvedor deve:
+
+1. Alterar o `schema.prisma` conforme a necessidade da tarefa.  
+2. Gerar a migration utilizando o ambiente local de desenvolvimento:  
+   `npx prisma migrate dev --name <descricao>`  
+3. Inspecionar o SQL produzido pelo Prisma.  
+4. Executar e validar a migration no ambiente local.  
+5. Incluir os testes e scripts SQL necessários.
+
+Quando recursos específicos do PostgreSQL não puderem ser representados diretamente pelo Prisma, será permitido complementar ou ajustar o SQL da migration.
+
+Toda alteração manual deve ser intencional, documentada, testada e revisada. Não é permitido modificar silenciosamente migrations já aplicadas em ambientes compartilhados. Nesses casos, a correção deve ser realizada por meio de uma nova migration.
+
+Após o merge e a aplicação em ambientes compartilhados, as migrations tornam-se imutáveis.
+
+### **3.3. Pipeline de CI**
+
+A abertura ou atualização do Pull Request deve acionar a pipeline de Integração Contínua.
+
+A pipeline deve:
+
+1. Validar o schema e a configuração do Prisma.  
+2. Disponibilizar um banco efêmero compatível com a versão de PostgreSQL e PostGIS adotada pelo projeto.  
+3. Aplicar todas as migrations desde o estado inicial previsto.  
+4. Validar a criação dos objetos SQL personalizados necessários.  
+5. Executar os testes de integração da aplicação.  
+6. Testar as regras críticas relacionadas à trigger `trg_avaliar_alerta_medida`.  
+7. Executar testes das operações geoespaciais relevantes.  
+8. Detectar divergências de schema quando houver um mecanismo de validação aplicável.  
+9. Publicar os resultados para consulta durante o Code Review.
+
+A pipeline deve bloquear o merge caso uma verificação obrigatória falhe.
+
+A validação de uma migration não se limita à execução bem-sucedida do SQL: os testes também devem confirmar o comportamento esperado da aplicação e a integridade dos dados.
+
+### **3.4. Code Review**
+
+O revisor deve verificar:
+
+* A correção funcional e estrutural da mudança.  
+* O SQL gerado e eventuais complementos manuais.  
+* A possibilidade de locks prolongados e indisponibilidade.  
+* O impacto sobre índices, constraints e integridade referencial.  
+* Os riscos de perda ou transformação incorreta de dados.  
+* O impacto em tabelas grandes e em operações com alto volume.  
+* A compatibilidade com a aplicação em execução.  
+* A presença e o comportamento dos objetos SQL necessários.  
+* A adequação dos testes e dos procedimentos de recuperação.
+
+Mudanças potencialmente destrutivas ou de alto impacto devem ter seus riscos explicitamente registrados no PR e receber aprovação técnica antes de serem implantadas.
+
+### **3.5. Staging e homologação**
+
+Após a aprovação no Code Review e a aprovação da pipeline, a alteração deve ser implantada em Staging.
+
+O ambiente deve utilizar banco e credenciais independentes de Produção.
+
+A validação deve incluir:
+
+* Aplicação das migrations.  
+* Testes integrados da funcionalidade.  
+* Verificação das regras de negócio afetadas.  
+* Validação das operações SQL críticas.  
+* Avaliação de erros e regressões.
+
+### **3.6. Merge e release**
+
+Após o cumprimento da Definition of Done e o aceite exigido:
+
+1. A branch é mergeada na `main`.  
+2. A branch de trabalho é removida conforme o fluxo do repositório.  
+3. A migration é mantida no histórico versionado.  
+4. A release é gerada a partir de uma versão identificável da `main`, preferencialmente por tag.  
+5. O pipeline de Produção executa as migrations pendentes utilizando:  
+   `npx prisma migrate deploy`
+
+A execução deve ocorrer de forma controlada, com proteção contra execuções concorrentes de migrations no mesmo ambiente.
+
+As credenciais utilizadas para a implantação devem ter apenas as permissões necessárias para a operação.
+
+### **3.7. Validação pós-deploy**
+
+Após a implantação em Produção, devem ser verificados:
+
+- [ ] O estado da aplicação e dos serviços dependentes.  
+- [ ] Os Health Checks.  
+- [ ] Os logs de erro da aplicação e do banco.  
+- [ ] O comportamento das funcionalidades afetadas.  
+- [ ] A integridade dos dados envolvidos.  
+- [ ] Métricas de latência, erros e consumo de recursos, quando disponíveis.
+
+Se houver falha, o time deve seguir o procedimento de recuperação definido para a mudança, sem presumir que o rollback da aplicação desfará as alterações já aplicadas ao banco.
+
+## **4\. Evolução Segura do Schema: Expand/Contract**
+
+Mudanças incompatíveis devem ser realizadas de forma progressiva, evitando alterações destrutivas em uma única implantação.
+
+O padrão Expand/Contract é dividido em três fases.
+
+### **4.1. Expand**
+
+O novo formato é criado ao lado do antigo.
+
+A aplicação deve ser adaptada para suportar a transição sem interromper o funcionamento das versões em execução.
+
+Quando necessário, a aplicação poderá escrever nos formatos antigo e novo durante o período de transição.
+
+Antes de prosseguir, deve ser verificado que a nova estrutura é compatível com os consumidores existentes.
+
+### **4.2. Migrate**
+
+Os dados são migrados para o novo formato, por meio de scripts ou migrations apropriadas.
+
+A aplicação passa a ler o novo formato somente após a validação da migração e da compatibilidade necessária.
+
+A tarefa deve incluir verificações de consistência, contagem de registros ou outras evidências adequadas ao tipo de dado.
+
+Em operações de grande volume, deve ser avaliado o uso de processamento em lotes para reduzir locks, transações longas e impacto sobre a aplicação.
+
+### **4.3. Contract**
+
+A estrutura antiga é removida somente após comprovação de que deixou de ser utilizada.
+
+Antes da remoção, devem ser verificados:
+
+* A compatibilidade de todas as versões da aplicação em execução.  
+* A ausência de dependências em jobs, relatórios, integrações e consumidores externos.  
+* A conclusão e a validação da migração de dados.  
+* A disponibilidade de um procedimento de recuperação adequado ao risco.
+
+A fase Contract deve possuir uma tarefa técnica própria no Sprint Backlog, identificada como dívida técnica ou manutenção planejada.
+
+A remoção deve ocorrer em uma release posterior à implantação da fase Expand. O intervalo mínimo deve considerar o ciclo de release, os consumidores ativos e as evidências de que o formato antigo não é mais utilizado. A passagem de uma única release, isoladamente, não constitui evidência suficiente.
+
+## **5\. Segurança, Ambientes e Dados Sensíveis**
+
+### **5.1. Isolamento dos ambientes**
+
+Desenvolvimento, Staging e Produção devem possuir bancos, credenciais e configurações independentes.
+
+As credenciais devem ser armazenadas em mecanismos apropriados de gestão de segredos, nunca em arquivos versionados ou diretamente no código.
+
+O princípio do menor privilégio deve ser aplicado a todos os acessos.
+
+Sempre que possível, devem existir identidades distintas para:
+
+* A execução normal da aplicação.  
+* A aplicação de migrations.  
+* As atividades administrativas e de manutenção.
+
+O acesso administrativo deve ser restrito e auditável.
+
+### **5.2. Proteção de dados pessoais e sensíveis**
+
+Dados reais de Produção não devem ser copiados diretamente para ambientes locais ou de desenvolvimento.
+
+Quando for necessário reproduzir um problema, os dados devem ser anonimizados ou mascarados antes de sua disponibilização.
+
+O processo de anonimização deve impedir a exposição indevida de informações pessoais, incluindo identificadores indiretos que possam permitir a reidentificação.
+
+O compartilhamento de dados deve respeitar as políticas internas de segurança e os requisitos legais aplicáveis, incluindo a LGPD.
+
+### **5.3. Controle de acesso e auditoria**
+
+As permissões de acesso devem ser revisadas periodicamente e revogadas quando deixarem de ser necessárias.
+
+As operações críticas, alterações estruturais e atividades administrativas devem possuir rastreabilidade compatível com o risco.
+
+As credenciais e os logs não devem expor senhas, tokens ou outros segredos.
+
+## **6\. Backups, Restauração e Recuperação**
+
+A continuidade do serviço depende da existência de backups confiáveis e de procedimentos de recuperação testados.
+
+### **6.1. Política de backup**
+
+O ambiente de Produção deve possuir backups automatizados e monitorados.
+
+A estratégia deve definir:
+
+* Frequência de execução.  
+* Período de retenção.  
+* Proteção e criptografia dos arquivos.  
+* Local de armazenamento separado do ambiente principal.  
+* Monitoramento das falhas de backup.  
+* Procedimento de restauração.  
+* Requisitos de recuperação pontual, quando aplicáveis.
+
+A frequência, a retenção e o mecanismo de backup devem ser definidos considerando o volume de dados e as necessidades do negócio.
+
+### **6.2. Testes de restauração**
+
+Um backup só será considerado confiável quando houver evidência de que pode ser restaurado.
+
+Os testes devem ocorrer periodicamente em um ambiente isolado e verificar:
+
+* A conclusão da restauração.  
+* A integridade dos dados.  
+* A presença da extensão PostGIS e dos objetos necessários.  
+* A existência e o funcionamento das estruturas críticas.  
+* A consistência da aplicação após a recuperação.  
+* O tempo necessário para concluir o procedimento.
+
+Os resultados devem ser registrados para auditoria e melhoria contínua.
+
+### **6.3. RPO e RTO**
+
+O projeto deve definir, com participação das áreas responsáveis pelo negócio:
+
+* **RPO (Recovery Point Objective):** perda máxima de dados aceitável, expressa como intervalo de tempo.  
+* **RTO (Recovery Time Objective):** tempo máximo desejado para restabelecer o serviço.
+
+A estratégia de backup, replicação e recuperação deve ser compatível com esses objetivos.
+
+### **6.4. Falha em migrations e recuperação de Produção**
+
+Em caso de falha durante uma migration:
+
+1. Interromper a progressão do deploy conforme o procedimento operacional.  
+2. Registrar os logs e identificar o estado real do banco.  
+3. Consultar o estado das migrations no Prisma e verificar quais operações foram efetivamente executadas.  
+4. Avaliar se a migration pode ser corrigida de forma segura ou se exige intervenção especializada.  
+5. Preservar os dados e evitar alterações manuais sem plano de recuperação.  
+6. Aplicar a correção aprovada e validar a integridade do banco.  
+7. Executar os testes de saúde e confirmar o funcionamento da aplicação.
+
+A tabela de histórico de migrations do Prisma deve ser consultada durante o diagnóstico, mas não deve ser modificada manualmente sem procedimento técnico validado.
+
+Quando a restauração de backup for necessária, devem ser considerados o tempo de recuperação, a possível perda de dados posteriores ao backup e a compatibilidade da versão da aplicação com o banco restaurado.
+
+Não deve ser executado um rollback destrutivo automático como resposta genérica a qualquer falha.
+
+## **7\. Monitoramento e Operação**
+
+O banco de dados deve ser monitorado de acordo com sua criticidade.
+
+Quando houver suporte técnico e ferramentas disponíveis, devem ser acompanhados:
+
+* Disponibilidade e conexões.  
+* Latência e consultas lentas.  
+* Locks prolongados e deadlocks.  
+* Consumo de CPU, memória e armazenamento.  
+* Crescimento das tabelas e dos índices.  
+* Falhas de migrations e backups.  
+* Erros relacionados às triggers e operações geoespaciais.
+
+Os limites de alerta devem ser definidos de acordo com a capacidade do ambiente e os requisitos da aplicação.
+
+Incidentes devem gerar registros com causa identificada quando possível, impacto observado, ações executadas e medidas preventivas.
+
+## **8\. Definition of Ready (DoR) para Tarefas de Banco de Dados**
+
+Antes de iniciar uma tarefa que altere o banco de dados, devem estar definidos:
+
+* O requisito e a tarefa técnica estão vinculados no Jira.  
+* O objetivo e o resultado esperado da mudança estão descritos.  
+* As entidades, tabelas e regras de negócio afetadas foram identificadas.  
+* Os impactos sobre triggers, funções, índices, constraints e PostGIS foram avaliados, quando aplicáveis.  
+* Os riscos de compatibilidade, locks e alterações de dados foram considerados.  
+* A necessidade de Expand/Contract foi avaliada.  
+* Os critérios de teste e aceite estão definidos.  
+* A estratégia de recuperação está identificada para mudanças de alto risco.
+
+## **9\. Definition of Done (DoD) para Tarefas de Banco de Dados**
+
+Para que uma tarefa seja aprovada no Code Review e possa ser mergeada, devem ser atendidos os critérios aplicáveis abaixo.
+
+### **9.1. Rastreabilidade e revisão**
+
+- [ ] A branch e o Pull Request seguem a nomenclatura `SCRUM-{ID}` e estão vinculados ao Jira.  
+- [ ] O `schema.prisma` e as migrations foram versionados.  
+- [ ] O SQL gerado pelo Prisma foi revisado.  
+- [ ] Alterações manuais em SQL estão justificadas, documentadas e testadas.  
+- [ ] Os riscos de locks, perda de dados, índices e integridade foram avaliados.
+
+### **9.2. Testes e compatibilidade**
+
+- [ ] A validação do Prisma foi concluída com sucesso.  
+- [ ] As migrations foram aplicadas em banco efêmero compatível com o ambiente de destino.  
+- [ ] Os testes de integração da pipeline estão passando.  
+- [ ] Os testes das regras de negócio e das triggers afetadas estão passando.  
+- [ ] As operações PostGIS afetadas foram testadas.  
+- [ ] A compatibilidade entre a aplicação e o schema foi verificada.  
+- [ ] O merge está bloqueado caso alguma verificação obrigatória falhe.
+
+### **9.3. Segurança e recuperação**
+
+- [ ] Nenhum segredo foi incluído no código ou no repositório.  
+- [ ] O tratamento dos dados respeita a política de segurança.  
+- [ ] Mudanças críticas possuem procedimento de recuperação adequado.  
+- [ ] Mudanças que exigem Expand/Contract possuem as tarefas correspondentes.  
+- [ ] A fase Contract possui evidências de que o formato antigo deixou de ser utilizado.
+
+### **9.4. Implantação e operação**
+
+- [ ] O plano de implantação e as verificações pós-deploy estão definidos para mudanças relevantes.  
+- [ ] Os procedimentos de monitoramento e validação foram considerados.  
+- [ ] A documentação operacional foi atualizada quando necessário.
