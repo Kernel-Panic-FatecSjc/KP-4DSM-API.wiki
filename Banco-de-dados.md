@@ -8,23 +8,43 @@ O `schema.prisma` e as migrations versionadas no repositório são as principais
 
 Este documento estabelece as regras de negócio, os padrões técnicos, os controles de segurança e os procedimentos necessários para garantir a integridade, a disponibilidade e a rastreabilidade dos dados.
 
-## **1\. Banco de Dados e Ferramental**
+## 1. Banco de Dados e Ferramental
 
-### **1.1. Tecnologia adotada**
+### 1.1. Tecnologia adotada
 
-* **Banco de dados:** PostgreSQL com a extensão PostGIS, necessária para armazenar e consultar posições geográficas precisas durante a ingestão e o processamento das leituras.  
-* **ORM e migrations:** Prisma, utilizado para gerenciar o schema e o histórico de alterações estruturais.  
-* **SQL personalizado:** utilizado quando necessário para recursos específicos do PostgreSQL que não são representados integralmente pelo Prisma, incluindo triggers, funções e outras estruturas de banco.  
-* **Ambiente local:** banco disponibilizado via Docker Compose, garantindo padronização entre os ambientes de desenvolvimento.  
-* **Versionamento:** schema, migrations, scripts auxiliares e demais objetos SQL devem ser versionados no repositório do projeto.
+- **Banco de dados:** PostgreSQL com a extensão PostGIS. O PostgreSQL foi escolhido por ser um sistema de gerenciamento de banco de dados relacional de código aberto e gratuito, sem custos de licenciamento, oferecendo confiabilidade, segurança, integridade dos dados e suporte a consultas complexas. Sua ampla adoção e documentação facilitam o desenvolvimento, a manutenção e a evolução do sistema.
 
-### **1.2. Padronização dos ambientes**
+- **Extensão geográfica:** PostGIS, utilizada para armazenar, manipular e consultar dados geográficos, como coordenadas e posições geoespaciais. A extensão oferece recursos específicos para operações espaciais, permitindo maior precisão e eficiência no processamento das leituras geográficas do sistema.
 
-As versões do PostgreSQL, PostGIS, Prisma e das dependências relevantes devem ser fixadas e documentadas.
+- **ORM e migrations:** Prisma, utilizado para definir o schema, padronizar o acesso aos dados e gerenciar as migrations. Essa abordagem facilita o versionamento das alterações estruturais e mantém a evolução do banco organizada e rastreável.
 
-A pipeline de CI deve utilizar uma configuração compatível com a versão de banco prevista para o ambiente de destino, evitando divergências de comportamento entre Desenvolvimento, Staging e Produção.
+- **SQL personalizado:** utilizado quando necessário para implementar recursos específicos do PostgreSQL e do PostGIS que não são representados integralmente pelo Prisma, incluindo triggers, funções, índices espaciais e consultas especializadas.
+
+- **Ambiente local:** banco disponibilizado via Docker Compose, garantindo uma configuração padronizada e reproduzível entre os ambientes de desenvolvimento.
+
+- **Versionamento:** schema, migrations, scripts auxiliares e demais objetos SQL devem ser versionados no repositório do projeto, permitindo rastrear alterações, revisar modificações e reconstruir a estrutura do banco de forma consistente.
+
+### 1.2. Padronização dos ambientes
+
+As versões do PostgreSQL, PostGIS, Prisma e das dependências relevantes devem ser fixadas e documentadas para reduzir incompatibilidades entre os ambientes de Desenvolvimento, Staging e Produção.
+
+A pipeline de CI deve utilizar uma configuração compatível com a versão do banco prevista para o ambiente de destino, executando os testes necessários para verificar a integridade do schema, das migrations e das funcionalidades dependentes de recursos geográficos.
 
 Atualizações dessas dependências devem ser tratadas como mudanças técnicas, com testes e revisão antes da implantação.
+
+### 1.3. Manutenção e integridade do banco
+
+A manutenção do banco de dados deve seguir práticas que garantam a disponibilidade, a integridade, a segurança e o desempenho das operações.
+
+- **Migrations controladas:** toda alteração estrutural deve ser registrada por meio de migrations versionadas, evitando modificações manuais não documentadas nos ambientes compartilhados.
+- **Backups e recuperação:** devem ser estabelecidas rotinas de backup e procedimentos de restauração testados periodicamente, reduzindo o risco de perda de dados.
+- **Monitoramento e desempenho:** consultas lentas, consumo de recursos, índices e crescimento do banco devem ser acompanhados para identificar gargalos e orientar otimizações.
+- **Integridade dos dados:** restrições, chaves estrangeiras e validações devem ser utilizadas para evitar inconsistências e preservar os relacionamentos entre as entidades.
+- **Índices e dados geográficos:** índices convencionais e espaciais devem ser definidos conforme os padrões de consulta, especialmente para operações geográficas realizadas pelo PostGIS.
+- **Segurança e permissões:** o acesso deve seguir o princípio do menor privilégio, com credenciais protegidas e permissões específicas para cada ambiente e função.
+- **Evolução do schema:** mudanças devem considerar a compatibilidade com a aplicação, o volume de dados existente e os possíveis impactos durante a implantação.
+
+Essas práticas visam facilitar a manutenção contínua, reduzir riscos operacionais e garantir que o banco possa evoluir junto com o projeto.
 
 ## **2\. Modelo de Dados e Regras de Negócio**
 
