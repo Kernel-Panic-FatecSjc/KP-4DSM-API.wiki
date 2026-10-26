@@ -7,14 +7,27 @@
 - [[Arquitetura|Arquitetura]]
 - [[Banco de dados|Banco-de-dados]]
 
-**DevOps, qualidade e processo**
+**Governança e Processos**
+
+- [[Gestão de Documentos|Gestão-de-documentos]]
+- [[Gestão de Processo|Gestão-de-Processo]]
+- [[Requisitos|Requisitos]]
+
+**Qualidade e Testes**
+
+- [[QA|QA]]
+- [[Definition of Ready|Definition-of-Ready]]
+- [[Definition of Done|Definition-of-Done]]
+- [[Testes|Testes]]
+
+**DevOps e Integração Contínua**
 
 - [[Integração contínua|Integracao-continua]]
 - [[Entrega contínua e deploy|Entrega-continua-e-deploy]]
-- [[Testes|Testes]]
+- [[Estratégia de Branch|Estratégia-de-Branch]]
+- [[Padrão de Commit|Padrão-de-Commit]]
 - [[Monitoramento e observabilidade|Monitoramento-e-observabilidade]]
-- [[QA|QA]]
-- [[Fluxo de desenvolvimento|Fluxo-de-desenvolvimento]]
-- [[Processos da equipe|Processos-da-equipe]]
-- [[Rastreabilidade de requisitos|Rastreabilidade-de-requisitos]]
-- [[Gestão de Documentos|Gestão-de-documentos]]
+
+**Rastreabilidade**
+
+- [[Rastreabilidade de Requisitos|Rastreabilidade-de-Requisitos]]
