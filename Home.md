@@ -32,6 +32,10 @@ Arquitetura do projeto, processos do time e documentação de engenharia. Use a 
 
 - **[[Rastreabilidade de requisitos|Rastreabilidade-de-Requisitos]]** — cadeia, identificadores, matriz, automação e auditoria
 
+## Cronograma e Sprints
+
+- **[[Cronograma e Sprints do Projeto|Cronograma-e-Sprints-do-projeto]]** 
+
 ---
 
 Páginas com `<!-- DEFINIR: ... -->` marcam decisões que o time ainda não tomou. Preencher é trabalho normal.
