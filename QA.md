@@ -1,164 +1,85 @@
-# QA
+# Plano e Guia de QA & DevOps — Sistema de Coleta Meteorológica e Alertas (Defesa Civil)
+Projeto Integrador 4º DSM (2026-2) | Equipe Kernel Panic | Parceiro: Tecsus
 
-Qualidade não é etapa no fim do fluxo, é propriedade de como o time trabalha. Esta página reúne o papel do QA, os critérios de entrada e saída de uma história, a homologação e o tratamento de bugs.
 
-## O papel
+## 1. Objetivo do QA no Projeto
+Garantir a confiabilidade, integridade e disponibilidade da plataforma de recepção de telemetria IoT e suporte a decisões críticas da Defesa Civil. Em cenários de desastres naturais (enchentes, deslizamentos e tempestades severas), a falha de um alerta ou a corrupção de dados climáticos pode colocar vidas em risco. O QA atua de forma preventiva em todas as etapas:
+Requisitos (LGPD/e-PING) → Pipeline CI/CD → Ingestão IoT → Dashboards/Alertas → Homologação
 
-Responsável pela estratégia de qualidade do time. O papel não é achar bugs no fim, é fazer com que qualidade faça parte do processo desde o começo.
+## 2. Escopo dos Testes por Épico e Funcionalidade
+US01 — Autenticação & LGPD: Segregação estrita entre perfis Administrador e Público. Proteção de dados de operadores (LGPD), hash de senhas e expiração/validação de tokens JWT.
+US02 — Cadastro Dinâmico de Estações: Criação de estações com UUID/MAC, coordenadas geográficas válidas e amarração dinâmica a diferentes sensores (pluviômetro, anemômetro, termômetro, higrômetro, barômetro) e unidades de medida.
+US03 & US04 — Datalogger & Ingestão IoT: Recepção contínua de telemetria via HTTP/REST; integridade de payloads; resiliência a quedas de rede do datalogger (buffer e retentativas); persistência imutável em série temporal.
+US05 — Dashboard Operacional: Renderização e cálculo de indicadores estatísticos (médias móveis, desvio padrão, min/max); responsividade; consistência com dados reais em filtros temporais (24h, 7d, mês).
+US06 — Parametrização & Alertas de Risco: Detecção instantânea quando medições violarem limiares configurados (Atenção, Alerta, Emergência); verificação do tempo entre a ingestão e o disparo na interface.
+US07 & US08 — Auditoria & e-PING: Imutabilidade e persistência de trilhas de auditoria; aderência dos endpoints públicos aos padrões do e-PING; conformidade do contrato OpenAPI/Swagger e formatos JSON/CSV.
+US09 a US11 — Relatórios Analíticos: Validação da exportação em PDF e CSV; integridade dos cálculos estatísticos agregados (mediana, variância, quartis) e formatação adequada para decretos de emergência.
+US12 a US13 — Licitações e Contratos: cadastro e gestão completos de licitações e contratos; vínculo de estações e sensores aos contratos.
 
-- Ajudar a definir critérios de aceite testáveis, junto com o PO e o time de desenvolvimento
-- Levantar caso de borda no refinamento, quando ainda é barato tratá-lo
-- Definir e manter a estratégia de [[Testes|Testes]] automatizados
-- Garantir que a Definition of Done inclua critérios reais de qualidade
-- Participar da homologação antes de releases mais sensíveis
-- Investigar causa raiz junto com o time
-- Cobrir o que a automação não cobre: exploração, usabilidade, comportamento inesperado
+## 3. Estratégia e Níveis de Teste
+#### 3.1. Testes de API e Integração (Backend & Ingestão)
+Endpoints de Ingestão de Telemetria (POST /api/telemetria):
+Casos Positivos: Envio de payload JSON completo da estação com dados de chuva, vento, pressão, etc. Resposta esperada: HTTP 201 Created ou 202 Accepted.
+Casos Negativos & Bordas: Envio de parâmetros com valores fora do range físico (ex.: temperatura de 150 °C, pressão negativa, umidade > 100%), envio de MAC inexistente, payload malformado (deve retornar HTTP 400 Bad Request ou 422 Unprocessable Entity).
+Contrato de API (OpenAPI): Validação automatizada para garantir que schemas e rotas públicas estejam estritamente alinhados ao padrão e-PING.
+#### 3.2. Testes de Integração IoT & Datalogger
+Simulação de Datalogger (Hardware/Firmware ESP32):
+Simulação de envio com intermitência de rede (mock de falhas de conexão para atestar buffer local de dados e retentativa de reenvio sem duplicidade ou perda).
+Validação do carimbo de tempo (timestamp) da medição vs. momento de recepção (ingestion time).
+#### 3.3. Testes Funcionais e Regras de Negócio de Alertas
+Matriz de Teste para Gatilhos de Risco:
+Inserção de valor de precipitação abaixo do limiar → Status normal, nenhum alerta disparado.
+Inserção de valor violando limiar configurado (ex.: chuva acumulada > 50 mm/h) → Alerta gerado com severidade correta (Atenção, Alerta ou Emergência) e gravado na trilha de auditoria.
+#### 3.4. Testes de Segurança e LGPD
+Controle de Acesso Baseado em Perfis (RBAC):
+Tentar criar/editar estações ou configurar alertas utilizando token de perfil Público (resultado esperado: HTTP 403 Forbidden).
+Tentar acessar endpoints protegidos sem token (resultado esperado: HTTP 401 Unauthorized).
+LGPD e Trilha Forense:
+Verificar se logs de auditoria registram quem, quando e qual ação foi executada em configurações críticas, sem expor credenciais ou senhas em texto puro.
+#### 3.5. Testes Não Funcionais (Performance e Carga)
+Recepção Concorrente: Testar a ingestão simultânea simulando múltiplos nós sensores enviando telemetria a cada 1 a 5 minutos, garantindo que o banco de dados mantenha tempo de resposta inferior a 2 segundos.
+Consultas aos Dashboards: Simular acessos simultâneos de usuários públicos e operadores aos relatórios sem degradação do pipeline de recepção.
 
-### Qualidade é responsabilidade de todos
+## 4. Integração com CI/CD e Quality Gates
+Alinhado ao pipeline automatizado do repositório:
+Git Push / PR
+Build & Lint
+Testes Unitários & Integração
+Quality Gate (SonarQube / Linter):
+Cobertura de testes unitários ≥ 75%
+0 Bugs Críticos / Vulnerabilidades de Segurança (OWASP)
+Linting e formatação sem quebras
+Build da Imagem Docker (PostgreSQL / App)
+Deploy Automatizado em Ambiente de Homologação / Staging
+Smoke Test nos Endpoints Principais
 
-Em um fluxo trunk-based, o QA não é um portão único no fim do pipeline. A maior parte da qualidade vem dos próprios devs, com testes automatizados rodando a cada commit. O papel do QA é desenhar essa rede de proteção, não ser o único ponto de checagem manual.
+## 5. Critérios de Homologação, GO / NO-GO
+Antes de qualquer entrega de sprint ou liberação para apresentação ao parceiro (Tecsus), a versão candidata passa pela matriz de decisão:
+Critérios Mandatórios para "GO":
+Todos os critérios de aceitação das User Stories da Sprint atendidos.
+Ingestão de telemetria funcionando sem perda de pacotes em carga padrão.
+Geração e exibição de alertas de emergência validadas ponta a ponta.
+Trilha de auditoria registrando eventos corretamente.
+Nenhum bug de severidade Crítica ou Alta aberto.
+Critérios para "NO-GO":
+Qualquer falha na recepção de dados que cause perda de série histórica.
+Falha de segurança que permita a perfil não autenticado alterar parâmetros ou desativar alertas.
+Divergência matemática nos cálculos estatísticos ou falha de exportação de relatórios (PDF/CSV).
 
-Isso não dilui a responsabilidade, redistribui. "Qualidade é de todos" só funciona quando alguém responde pela estratégia; sem isso, vira ninguém responder por ela.
-
-### O que muda sob trunk-based
-
-O trabalho se desloca para antes. Não existe mais uma janela em que a funcionalidade está completa numa branch e aguarda validação: o código entra na main aos poucos, muitas vezes atrás de feature toggle, e a funcionalidade só existe inteira quando a toggle é ligada. Na prática:
-
-- Validar comportamento com a toggle ligada em ambiente controlado, antes de ligá-la em produção
-- Contribuir com teste automatizado, em vez de manter uma suíte manual paralela que só roda no fim
-- Tratar teste manual como investigação, não como repetição de roteiro — o que é repetível vira automação
-- Acompanhar o que entra na main diariamente, em vez de receber um pacote pronto no fim do ciclo
-
-## Critérios de aceite
-
-Definem, de forma objetiva, quando uma história está funcionalmente pronta. São o contrato entre PO, time de desenvolvimento e QA sobre o comportamento esperado.
-
-```
-Dado [contexto ou estado inicial]
-Quando [ação realizada]
-Então [resultado esperado]
-```
-
-Uma história costuma ter mais de um critério, cobrindo o caminho principal e os casos de borda relevantes. Se a lista passar de seis ou sete, provavelmente a história precisa ser fatiada.
-
-**Boas práticas:**
-
-- Escreva em termos de comportamento observável, não de implementação interna
-- Cada critério precisa ser verificável por um teste, manual ou automatizado
-- Evite o que depende de interpretação: em vez de "deve ser rápido", escreva "deve responder em até 2s"
-- Um critério por comportamento — se aparecer um "e também" no Então, provavelmente são dois
-
-```
-Dado que o carrinho tem itens que somam R$ 150,00
-Quando o cliente aplica o cupom PRIMEIRACOMPRA
-Então o total exibido passa a ser R$ 135,00
-
-Dado que o carrinho tem itens que somam R$ 40,00
-Quando o cliente aplica o cupom PRIMEIRACOMPRA
-Então o cupom é recusado com a mensagem de valor mínimo de R$ 50,00
-```
-
-O segundo critério é tão importante quanto o primeiro. Caso de borda que não foi escrito vira decisão tomada por quem implementa, às pressas, sem consultar ninguém.
-
-Numere os critérios dentro da história — `CA-01`, `CA-02`. O número é o que permite o teste automatizado apontar para o critério que verifica, e o relatório de testes virar evidência de cobertura de requisito sem trabalho manual. Ver [[Rastreabilidade de requisitos|Rastreabilidade-de-requisitos]].
-
-Nenhum critério de aceite deveria ficar sem teste correspondente.
-
-## Definition of Ready
-
-Checklist que uma história precisa cumprir antes de entrar no ciclo. Existe para evitar que o time comece a trabalhar em algo mal definido.
-
-- [ ] Escrita no formato Como / Quero / Para, com contexto suficiente
-- [ ] Tem critérios de aceite escritos e testáveis
-- [ ] Foi estimada pelo time
-- [ ] Cabe em um ciclo — se não couber, foi fatiada
-- [ ] Dependências conhecidas estão mapeadas e, de preferência, resolvidas
-- [ ] Anexos necessários estão presentes (mockup, print, link)
-- [ ] Está vinculada ao requisito de origem
-- [ ] Está claro quem valida a entrega
-
-Uma história que entra no ciclo sem estar Ready quase sempre gera retrabalho: o time começa, descobre ambiguidade no meio, para para perguntar, e a estimativa original perde o sentido.
-
-**Ready não é certeza.** A lista reduz ambiguidade, não elimina descoberta. Se o time passar a exigir que tudo esteja resolvido antes de começar, a DoR vira análise antecipada disfarçada e o refinamento cresce sem limite. O sinal de alerta é história ficando semanas na fila esperando ficar Ready.
-
-<!-- DEFINIR: a verificação acontece no fim do refinamento, no início do planning, ou o autor marca por conta própria? -->
-
-## Definition of Done
-
-Checklist que define quando uma história está de fato pronta. Não "código escrito", mas entregue com qualidade e em produção, ou pronta para ir a qualquer momento.
-
-- [ ] Todos os critérios de aceite atendidos
-- [ ] Código integrado à main, sem branch pendente
-- [ ] Código revisado
-- [ ] Testes automatizados cobrindo o comportamento
-- [ ] Pipeline de CI passando na main
-- [ ] Se houve feature toggle, ela está registrada com responsável e prazo
-- [ ] Rastreabilidade registrada: história vinculada ao requisito, commits referenciando a história
-- [ ] Validada por quem foi definido como responsável pelo aceite
-- [ ] Sem degradação perceptível em erros ou métricas após o deploy
-- [ ] Documentação relevante atualizada: wiki, ADR, changelog
-
-### O que "pronto" significa sob trunk-based
-
-A definição muda em relação ao fluxo de feature branch. Antes, "pronto" costumava significar PR aberto e aguardando merge. Agora significa integrado na main, com o build verde e o comportamento acessível, mesmo que ainda desligado por toggle.
-
-Código que está na main atrás de uma toggle desligada pode contar como pronto, desde que o comportamento tenha sido validado com a toggle ligada em algum ambiente. Se ninguém nunca viu a funcionalidade funcionando, ela não está pronta, está apenas integrada.
-
-A DoR é o portão de entrada no ciclo; a DoD é o portão de saída. Uma história pode estar Ready e ainda assim não passar no Done, se algo foi descoberto durante a implementação.
-
-**A lista não é decorativa.** Item que o time sistematicamente ignora deve sair da lista ou voltar a ser cumprido. Uma DoD que todo mundo marca no olho é pior que não ter DoD, porque cria a impressão de controle onde não há.
-
-## Homologação
-
-Validação em ambiente próximo de produção, antes do deploy final. Ver [[Entrega contínua e deploy|Entrega-continua-e-deploy]] para a definição de cada ambiente.
-
-Em fluxo trunk-based com feature toggles, boa parte das mudanças já pode ser validada em produção, atrás de toggle desligada para o público geral. A homologação manual dedicada fica reservada às mudanças de maior risco: alteração em fluxo de pagamento, migração de dado sensível, integração externa nova.
-
-### Não é etapa obrigatória
-
-Esta é a mudança mais importante em relação ao fluxo anterior. Homologação como portão fixo, pelo qual tudo passa, recria o lote que a integração diária desmontou: o código chega à main todo dia e fica esperando a janela de validação.
-
-A pergunta certa não é "já homologou?", e sim "esta mudança justifica homologação?". Quando a resposta for não — e vai ser na maioria das vezes — o caminho é direto.
-
-### O que validar
-
-- Comportamento de ponta a ponta, com dados tão realistas quanto possível
-- Que a feature toggle correspondente liga e desliga sem efeito colateral
-- Que a mudança não quebrou nada fora do escopo da história
-
-A homologação não substitui teste automatizado. Se ela estiver repetindo o mesmo roteiro a cada release, esse roteiro deveria ser automatizado: repetição manual encontra pouco e consome exatamente o tempo que faria falta na verificação do que é novo.
-
-Migração de dado é caso à parte, porque é a única mudança que não se resolve com revert ou desligando toggle. Ver [[Banco de dados|Banco-de-dados]].
-
-<!-- DEFINIR: quem decide que uma mudança precisa de homologação, e quem assina a validação -->
-
-## Gestão de bugs e hotfix
-
-**Bug comum** entra no backlog como qualquer outra demanda e é priorizado junto com o PO. Urgência é fator de prioridade, não motivo para pular o processo.
-
-**O que conta como crítico** vale combinar antes, com o time e com o PO, porque no meio do incidente todo bug parece crítico. Um critério possível considera o impacto — quantas pessoas afetadas, se há perda de dado ou de receita — e a existência de contorno viável. Tratar tudo como urgente destrói o planejamento do ciclo e faz o time reagir ao que grita mais alto.
-
-<!-- DEFINIR: qual o critério de severidade adotado aqui, e quem decide -->
-
-### Hotfix
-
-1. Confirme que é realmente crítico: impacto real em produção, sem contorno razoável
-2. Se o comportamento estiver atrás de uma feature toggle, desligá-la costuma ser mais rápido e mais seguro do que corrigir e reimplantar
-3. Sem toggle, corrija com o menor commit possível e passe por revisão. Pressa é justamente quando o erro acontece
-4. Depois do fix em produção, escreva o teste que faltava para pegar esse caso
-
-**Primeiro estancar, depois entender.** Restaurar o serviço e descobrir a causa são objetivos diferentes, e tentar os dois ao mesmo tempo atrasa os dois. Desligue a toggle, reverta, aplique o contorno — o que for mais rápido — e investigue com o sistema já estável.
-
-**Sob trunk-based não existe branch de hotfix.** A correção sai da main como qualquer outra mudança, passa pelo pipeline e vai para produção. Isso só funciona porque a main está sempre liberável: se ela não estiver, o problema é anterior ao incidente. Corrigir a partir de um commit antigo, para "não levar junto o que está pendente", é o padrão do fluxo de branch e aqui costuma ser sinal de que a main não está saudável.
-
-### Depois do incidente
-
-Todo hotfix relevante merece investigação de causa raiz, não apenas o conserto do sintoma. Duas perguntas costumam render mais que a busca pelo culpado: por que a suíte não pegou isso, e por que o problema demorou a ser percebido. A primeira melhora os [[Testes|Testes]]; a segunda, o [[Monitoramento|Monitoramento-e-observabilidade]].
-
-<!-- DEFINIR: quem avisa os stakeholders durante o incidente, por qual canal, e com que frequência -->
-
-Alguém precisa estar encarregado de comunicar, e de preferência não é quem está corrigindo. Sem isso, ou ninguém é avisado, ou quem está resolvendo o problema passa o tempo respondendo perguntas.
-
----
-
-[[Inicio|Home]]
+## 6. Modelo Padronizado de Registro de Bugs
+Para o time registrar ocorrências no backlog/quadro:
+ID / Título: [BUG-USxx] Descrição curta e objetiva
+Épico / Módulo: Ex.: Épico 5 — Gestão de Alertas
+Severidade:
+Crítica: Falha no disparo de alerta de emergência ou perda de dados no banco.
+Alta: Erro de cálculo em relatório oficial ou rota de API indisponível.
+Média: Erro de filtro no dashboard que possui rota alternativa.
+Baixa: Ajuste visual ou inconsistência tipográfica na interface.
+Ambiente: Docker / Localhost ou Homologação
+Pré-condições: Ex.: Estação UUID x cadastrada com sensor pluviômetro ativo.
+Passos para Reproduzir:
+Enviar payload de telemetria {"chuva_mm": 65}.
+Acessar tela de monitoramento com usuário operador.
+Resultado Esperado: Alerta de criticidade "Emergência" disparado e visível no painel.
+Resultado Obtido: O valor é salvo no banco, mas nenhum alerta foi gerado no painel.
+Evidências: Logs do container, print do console ou gravação do erro.
