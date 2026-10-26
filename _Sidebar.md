@@ -31,3 +31,7 @@
 **Rastreabilidade**
 
 - [[Rastreabilidade de Requisitos|Rastreabilidade-de-Requisitos]]
+
+**Cronograma e Sprints**
+
+- [[Cronograma e Sprints do Projeto|Cronograma-e-Sprints-do-projeto]]
