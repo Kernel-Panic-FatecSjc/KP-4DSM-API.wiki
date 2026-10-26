@@ -34,7 +34,7 @@ confirmada com o cliente.
 | Manual do usuário | Explicar como utilizar as funcionalidades do sistema. | Equipe de desenvolvimento, com validação do PO quando aplicável |
 | Documentação de Requisitos | Registrar o comportamento esperado e as restrições de qualidade do sistema. | PO, com validação do cliente |
 | Documentação técnicas da API | Descrever endpoints, métodos HTTP, parâmetros, autenticação, respostas e erros relevantes para integração. | Equipe de desenvolvimento |
-| Documentação técnica da Arquitetura | Componentes do sistema, responsabilidades das camadas, integrações, fluxo de dados, infraestrutura de referência e tecnologias utilizadas |
+| Documentação técnica da Arquitetura | Componentes do sistema, responsabilidades das camadas, integrações, fluxo de dados, infraestrutura de referência e tecnologias utilizadas | Equipe de desenvolvimento, PO
 
 > **Observação:** a documentação de rotas da API pode ser entregável ou
 > interna, dependendo do que for acordado com o cliente. A classificação
