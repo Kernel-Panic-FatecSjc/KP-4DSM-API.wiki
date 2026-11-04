@@ -3,7 +3,7 @@
 
 ## 📊  Modelagem de Dados do Projeto
 
-![Diagrama do modelo de dados do projeto](docs/images/Modelo-de-dados.jpg)
+![Diagrama do modelo de dados do projeto](https://github.com/Kernel-Panic-FatecSjc/KP-4DSM-API/blob/main/docs/images/Modelo-de-dados.jpg)
 
 ## **Objetivo**
 
