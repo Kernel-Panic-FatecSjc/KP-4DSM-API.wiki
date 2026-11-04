@@ -1,5 +1,10 @@
 # **Política de Banco de Dados — DATA PANIC**
 
+
+## 📊  Modelagem de Dados do Projeto
+
+![Diagrama do modelo de dados do projeto](docs/images/Modelo-de-dados.jpg)
+
 ## **Objetivo**
 
 A estrutura do banco de dados evolui junto com a aplicação. Para garantir que essa evolução ocorra de forma segura, rastreável e compatível com os ambientes de Desenvolvimento, Staging e Produção, adotamos a abordagem de **Banco de Dados como Código (Database as Code)**, gerenciado por meio do Prisma e sujeito às mesmas regras de qualidade, Definition of Ready (DoR), Definition of Done (DoD) e Code Review aplicadas às demais tarefas técnicas.
@@ -387,3 +392,4 @@ Para que uma tarefa seja aprovada no Code Review e possa ser mergeada, devem ser
 - [ ] O plano de implantação e as verificações pós-deploy estão definidos para mudanças relevantes.  
 - [ ] Os procedimentos de monitoramento e validação foram considerados.  
 - [ ] A documentação operacional foi atualizada quando necessário.
+
