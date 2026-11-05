@@ -30,11 +30,11 @@ confirmada com o cliente.
 
   | Documento | Finalidade | Responsabilidade sugerida |
 |---|---|---|
-| Manual de instalação ou implantação | Orientar a instalação, configuração e disponibilização do sistema. | Equipe de desenvolvimento |
-| Manual do usuário | Explicar como utilizar as funcionalidades do sistema. | Equipe de desenvolvimento, com validação do PO quando aplicável |
-| Documentação de Requisitos | Requisitos funcionais, não funcionais e técnicos do sistema. | PO, com validação do cliente |
-| Documentação técnicas da API | Descrever endpoints, métodos HTTP, parâmetros, autenticação, respostas e erros relevantes para integração. | Equipe de desenvolvimento |
-| Documentação técnica da Arquitetura | Componentes do sistema, responsabilidades das camadas, integrações, fluxo de dados, infraestrutura de referência e tecnologias utilizadas | Equipe de desenvolvimento, PO
+| Manual de instalação | Orientar a instalação, configuração e disponibilização do sistema. | Equipe de desenvolvimento |
+| Diagrama arquitetural | Representar a arquitetura do sistema, seus componentes, suas responsabilidades e as integrações existentes. | Equipe de desenvolvimento |
+| Estratégia de disparos em massa | Descrever a estratégia definida para realizar disparos em massa, incluindo funcionamento, regras e aspectos técnicos envolvidos. | Equipe de desenvolvimento |
+| Modelo de dados | Representar a estrutura dos dados, entidades, atributos, relacionamentos e demais informações relevantes do banco de dados. | Equipe de desenvolvimento |
+| Contrato de manutenção | Formalizar as condições, responsabilidades, serviços e condições relacionadas à manutenção do sistema. | PO, com validação do cliente
 
 > **Observação:** a documentação de rotas da API pode ser entregável ou
 > interna, dependendo do que for acordado com o cliente. A classificação
