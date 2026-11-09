@@ -335,18 +335,19 @@ Os limites de alerta devem ser definidos de acordo com a capacidade do ambiente 
 
 Incidentes devem gerar registros com causa identificada quando possível, impacto observado, ações executadas e medidas preventivas.
 
-## **8\. Definition of Ready (DoR) para Tarefas de Banco de Dados**
+## **8. Sustentação de Carga**
 
-Antes de iniciar uma tarefa que altere o banco de dados, devem estar definidos:
+O banco de dados do projeto **DATA PANIC** é uma peça crítica de infraestrutura, projetado para suportar um ambiente de alta simultaneidade e processamento intensivo. A arquitetura e as operações de banco de dados devem ser otimizadas para atender aos seguintes requisitos de carga documentados:
 
-* O requisito e a tarefa técnica estão vinculados no Jira.  
-* O objetivo e o resultado esperado da mudança estão descritos.  
-* As entidades, tabelas e regras de negócio afetadas foram identificadas.  
-* Os impactos sobre triggers, funções, índices, constraints e PostGIS foram avaliados, quando aplicáveis.  
-* Os riscos de compatibilidade, locks e alterações de dados foram considerados.  
-* A necessidade de Expand/Contract foi avaliada.  
-* Os critérios de teste e aceite estão definidos.  
-* A estratégia de recuperação está identificada para mudanças de alto risco.
+- **Base de usuários:** 100.000 usuários simultâneos/ativos.
+- **Volume de acesso (Página de Alertas):** 60.000 requisições de consulta frequente.
+- **Picos de tráfego (Burst):** Capacidade de sustentar 10.000 requisições por segundo (10k RPS) em janelas críticas de 10 segundos.
+- **Número de instações:** Em conjunto com o cliente vão ser usadas 24 estações no mínimo.
+Para garantir que o PostgreSQL suporte essa volumetria sem degradação de serviço, as seguintes diretrizes são obrigatórias no ciclo de desenvolvimento e operação:
+
+### **8.1. Testes de Carga e Stress**
+
+As pipelines de CI/CD para mudanças que envolvam rotas críticas (como alertas e ingestão) ou mudanças estruturais em tabelas de alto volume devem ser acompanhadas de evidências de testes de carga. Nenhuma alteração estrutural ou de trigger deve ser promovida a Produção se demonstrar aumento significativo na latência de escrita ou no consumo de CPU durante a simulação de pico (10k RPS).
 
 ## **9\. Definition of Done (DoD) para Tarefas de Banco de Dados**
 
