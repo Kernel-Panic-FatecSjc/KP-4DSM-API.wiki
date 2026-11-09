@@ -299,16 +299,7 @@ Os testes devem ocorrer periodicamente em um ambiente isolado e verificar:
 
 Os resultados devem ser registrados para auditoria e melhoria contínua.
 
-### **6.3. RPO e RTO**
-
-O projeto deve definir, com participação das áreas responsáveis pelo negócio:
-
-* **RPO (Recovery Point Objective):** perda máxima de dados aceitável, expressa como intervalo de tempo.  
-* **RTO (Recovery Time Objective):** tempo máximo desejado para restabelecer o serviço.
-
-A estratégia de backup, replicação e recuperação deve ser compatível com esses objetivos.
-
-### **6.4. Falha em migrations e recuperação de Produção**
+### **6.3. Falha em migrations e recuperação de Produção**
 
 Em caso de falha durante uma migration:
 
