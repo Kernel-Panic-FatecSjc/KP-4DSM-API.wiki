@@ -218,9 +218,9 @@ Se houver falha, o time deve seguir o procedimento de recuperação definido par
 
 Alterações no banco de dados apresentam alto risco de quebra de integração. Portanto, as mudanças estruturais devem respeitar o ciclo da Sprint:
 
-* **Início da Sprint (Big Migrations):** A modelagem de novas tabelas, alteração profunda de relacionamentos, remoção de colunas e criação de índices (como o GiST do PostGIS) devem ser definidas e executadas exclusivamente nos primeiros dias da Sprint. Após essa fase, o core estrutural do banco é congelado para a Sprint atual.
-* **Meio da Sprint (Pequenas Migrations):** Apenas pequenas alterações corretivas ou não-destrutivas (ex: adição de um campo não obrigatório, ajustes em views/triggers específicas isoladas).
-* **Fim da Sprint (Code Freeze de DB):** É **terminantemente proibido** realizar ou aprovar PRs com alterações no `schema.prisma` ou migrations estruturais nos últimos dias da Sprint. Esse período é exclusivo para estabilização, testes E2E e validação de carga.
+* **Início da Sprint:** A modelagem de novas tabelas, alteração profunda de relacionamentos, remoção de colunas e criação de índices (como o GiST do PostGIS) devem ser definidas e executadas exclusivamente nos primeiros dias da Sprint. Após essa fase, o core estrutural do banco é congelado para a Sprint atual.
+* **Meio da Sprint:** Apenas pequenas alterações corretivas ou não-destrutivas (ex: adição de um campo não obrigatório, ajustes em views/triggers específicas isoladas).
+* **Fim da Sprint:** É **terminantemente proibido** realizar ou aprovar PRs com alterações no `schema.prisma` ou migrations estruturais nos últimos dias da Sprint. Esse período é exclusivo para estabilização, testes E2E e validação de carga.
 
 ## **4. Evolução Segura do Schema: Expand/Contract**
 
@@ -398,7 +398,7 @@ Em alterações específicas de banco, como criação de índice ou modificaçã
 
 Para garantir governança total sobre o que é executado no banco, cada mudança estrutural ou incidente de performance exige uma trilha de auditoria formal:
 
-* **Aprovação de Mudanças Críticas:** Alterações estruturais (Big Migrations) ou alterações em regras de negócio rodando no banco (como a `trg_avaliar_alertas_lote`) devem estar documentadas no **Confluence** e assinadas (validadas) por **pelo menos 2 desenvolvedores (Double Check)**. Esse registro documentará "quem assinou e aprovou" e "o script exato que rodou".
+* **Aprovação de Mudanças Críticas:** Alterações estruturais ou alterações em regras de negócio rodando no banco (como a `trg_avaliar_alertas_lote`) devem estar documentadas no **Confluence** e assinadas (validadas) por **pelo menos 2 desenvolvedores (Double Check)**. Esse registro documentará "quem assinou e aprovou" e "o script exato que rodou".
 * **Post-mortem de Incidentes:** Em caso de falhas em migrations, quedas de desempenho sob os alvos de carga estipulados (10k RPS), locks ou regressões, é obrigatória a geração de um "Relatório de Incidente de Banco". O documento deve rastrear a origem do problema, mapear a alteração causadora, detalhar a correção aplicada e ser armazenado na base de conhecimento do projeto.
 
 ## **8. Definition of Ready (DoR) para Tarefas de Banco de Dados**
