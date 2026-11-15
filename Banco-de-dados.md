@@ -1,5 +1,7 @@
 # **Política de Banco de Dados — DATA PANIC**
 
+![Diagrama do modelo de dados do projeto](https://github.com/Kernel-Panic-FatecSjc/KP-4DSM-API/blob/main/docs/images/Modelo-de-dados.jpg)
+
 ## **Objetivo**
 
 A estrutura do banco de dados evolui junto com a aplicação. Para garantir que essa evolução ocorra de forma segura, rastreável e compatível com os ambientes de Desenvolvimento, Staging e Produção, adotamos a abordagem de **Banco de Dados como Código (Database as Code)**, gerenciado por meio do Prisma e sujeito às mesmas regras de qualidade, Definition of Ready (DoR), Definition of Done (DoD) e Code Review aplicadas às demais tarefas técnicas.
