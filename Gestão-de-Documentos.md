@@ -34,6 +34,7 @@ confirmada com o cliente.
 | Diagrama arquitetural | Representar a arquitetura do sistema, seus componentes, suas responsabilidades e as integrações existentes. | Equipe de desenvolvimento |
 | Estratégia de disparos em massa | Descrever a estratégia definida para realizar disparos em massa, incluindo funcionamento, regras e aspectos técnicos envolvidos. | Equipe de desenvolvimento |
 | Modelo de dados | Representar a estrutura dos dados, entidades, atributos, relacionamentos e demais informações relevantes do banco de dados. | Equipe de desenvolvimento |
+| Teste de carga | Registrar os resultados dos testes realizados para avaliar a capacidade do sistema. | Equipe de desenvolvimento |
 | Contrato de manutenção | Formalizar as condições, responsabilidades, serviços e condições relacionadas à manutenção do sistema. | PO, com validação do cliente
 
 > **Observação:** a documentação de rotas da API pode ser entregável ou
