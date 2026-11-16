@@ -217,7 +217,7 @@ Se for necessária, puxe a main para dentro dela pelo menos uma vez por dia, e c
 
 ## 4. A CI neste projeto
 
-> Estado depois do merge dos PRs #116, #117 e #118 (SCRUM-127). O plano completo, com o que ainda é roadmap, está em [[Roadmap DevOps|Roadmap-DevOps]].
+> Estado depois do merge do PR #116 (SCRUM-127). O plano completo, com o que ainda é roadmap, está em [[Roadmap DevOps|Roadmap-DevOps]].
 
 ### Estrutura do repositório
 

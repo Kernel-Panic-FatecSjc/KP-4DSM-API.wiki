@@ -187,7 +187,7 @@ O tracing deve começar pela operação que atravessa mais componentes: ingestã
 
 - **O monitoramento não mora no servidor principal.** Se a VM cai, o monitor que estava nela cai junto e ninguém fica sabendo. Ele roda fora: outro host ou um serviço externo de verificação.
 - **Todo alerta operacional tem dono e runbook.** O runbook diz o primeiro comando a rodar, onde ficam os logs e quando escalar. Um alerta sem ação definida é ruído (ver "Alerta que não é acionável", acima).
-- **Incidente vira registro**: linha do tempo, causa, por que os testes não pegaram e a ação preventiva. O `hotfix.yaml` (#122, rascunho) já abre essa issue com o label `incidente`.
+- **Incidente vira registro**: linha do tempo, causa, por que os testes não pegaram e a ação preventiva. O `hotfix.yaml` (#116, rascunho) já abre essa issue com o label `incidente`.
 - **Destinatários** dos e-mails: cadastrados pelo admin (pendente).
 
 **Critério de aceite: o "teste da tomada".** Com tudo no ar, derrubar de propósito um componente (o tratamento, o broker, a VM inteira) e medir três tempos:
