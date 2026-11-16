@@ -234,6 +234,7 @@ Monorepo com dois subprojetos independentes, cada um com seu próprio `package.j
 │   │   └── metricas-ci.sh           # métricas do CI (sugestão)
 │   └── workflows/
 │       ├── ci.yaml                  # o pipeline (PR, push na main e suíte noturna)
+│       ├── testes-unitarios.yaml    # unitários a cada push em qualquer branch
 │       ├── suite-noturna.yaml       # estágio secundário
 │       ├── verificar-candidato.yaml # portão da pré-release
 │       ├── main-vermelha.yaml       # issue quando a main quebra
@@ -257,6 +258,7 @@ O pipeline é dividido em estágios (Fowler, *deployment pipeline*). O PR é o *
 
 | Estágio | Quando | O que roda | Tempo medido |
 |---|---|---|---|
+| Unitários na branch | todo push em qualquer branch (fora `main` e `staging`), antes mesmo do PR | testes unitários da aplicação que a branch alterou desde a main (`testes-unitarios.yaml`) | ~25 s backend, ~75 s front |
 | Checks de processo | todo PR | Estratégia de branch, Requisito vinculado, Revisão exigida (e o commitlint local, no `commit-msg`) | segundos |
 | CI (commit build) | todo PR e push na main | lint, typecheck, build, OpenAPI/Spectral, testes unitários e funcionais (back e front), migrations do zero + diff + seed | maior job ~2,5 min (#116) |
 | Suíte noturna | 02:00 de Brasília, na main | CI inteiro sem filtro, segurança completa, pilha real (ponta a ponta, simulador MQTT, carga leve, restauração do banco) | ~70 s a pilha, localmente |

@@ -56,6 +56,7 @@ Legenda: **pronto** = em PR, validado; **rascunho** = escrito e desabilitado, n�
 - Testes unitários e funcionais do backend e do frontend rodam no PR. Os jobs mais longos levaram cerca de 2,5 min no runner, bem abaixo da meta.
 - Causas reais das falhas, corrigidas: funcionais rodando em paralelo num banco só (`--runInBand`), contagens da tabela de auditoria inteira, teste desatualizado em relação à UC11-R5, e testes unitários que dependiam do `.env` local.
 - Node 24 em todos os jobs, lido do `.nvmrc`.
+- **Unitários a cada push em qualquer branch** (`testes-unitarios.yaml`), antes do PR: só a aplicação que a branch alterou. Roda no GitHub, então não dá para pular com `--no-verify`, como daria com um hook local.
 - Mensagens com o próximo passo: `CI ok`, Requisito vinculado, Revisão exigida e imutabilidade de migration.
 
 ### Fase 2: main vermelha, visibilidade e métricas (pronto, PR #116)
