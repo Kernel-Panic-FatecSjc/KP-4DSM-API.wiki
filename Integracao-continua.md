@@ -217,22 +217,50 @@ Se for necessária, puxe a main para dentro dela pelo menos uma vez por dia, e c
 
 ## 4. A CI neste projeto
 
+> Estado depois do merge dos PRs #116, #117 e #118 (SCRUM-127). O plano completo, com o que ainda é roadmap, está em [[Roadmap DevOps|Roadmap-DevOps]].
+
 ### Estrutura do repositório
 
 Monorepo com dois subprojetos independentes, cada um com seu próprio `package.json` e `package-lock.json`:
 
 ```
 .
+├── .nvmrc                       # versão do Node de todos os jobs (24)
 ├── .github/
+│   ├── pull_request_template.md
+│   ├── scripts/
+│   │   ├── detectar-alteracoes.sh   # qual arquivo liga qual job
+│   │   ├── pilha-e2e.sh             # pilha real da suíte noturna
+│   │   └── metricas-ci.sh           # métricas do CI (sugestão)
 │   └── workflows/
-│       ├── ci.yaml
-│       └── padrao-commit-pr.yaml
-├── kernelpanic-backend/     # API em NestJS
-└── frontend/
-    └── frontend/            # Aplicação Next.js
+│       ├── ci.yaml                  # o pipeline (PR, push na main e suíte noturna)
+│       ├── suite-noturna.yaml       # estágio secundário
+│       ├── verificar-candidato.yaml # portão da pré-release
+│       ├── main-vermelha.yaml       # issue quando a main quebra
+│       ├── estrategia-branch.yaml   # check "Estratégia de branch"
+│       ├── rastreabilidade-requisito.yaml # check "Requisito vinculado"
+│       ├── revisao-exigida.yaml     # status "revisao/aprovada"
+│       ├── requisitos-no-commit.yaml
+│       ├── concluir-tarefa.yaml
+│       └── publicar-staging.yaml    # preview por label (não é ambiente)
+├── kernelpanic-backend/         # API NestJS + serviços de ingestão e tratamento
+└── frontend/frontend/           # Next.js
 ```
 
-O arquivo de workflow fica em `.github/workflows/` porque esse caminho é fixo: é onde o GitHub Actions procura as definições de pipeline. A busca não é recursiva e parte obrigatoriamente da raiz do repositório — por isso existe um único `.github/` para os dois subprojetos.
+O arquivo de workflow fica em `.github/workflows/` porque esse caminho é fixo: é onde o GitHub Actions procura as definições de pipeline.
+
+### Estágios: o que roda no PR e o que roda à noite
+
+O pipeline é dividido em estágios (Fowler, *deployment pipeline*). O PR é o **commit build**: precisa dar o veredito em cerca de 10 minutos, com um erro que o dev corrige na hora. O que é lento ou precisa da pilha inteira vai para a **suíte noturna**, que roda sobre a main.
+
+**Critério para decidir onde um teste mora:** *cabe em ~10 min e, quando falha, dá um erro acionável para quem abriu o PR?* Se sim, PR. Se não, noturna. Todo job novo no PR passa por essa pergunta, e o `CI ok` publica no resumo do run a duração de cada job para acompanhar a tendência.
+
+| Estágio | Quando | O que roda | Tempo medido |
+|---|---|---|---|
+| Checks de processo | todo PR | Estratégia de branch, Requisito vinculado, Revisão exigida (e o commitlint local, no `commit-msg`) | segundos |
+| CI (commit build) | todo PR e push na main | lint, typecheck, build, OpenAPI/Spectral, testes unitários e funcionais (back e front), migrations do zero + diff + seed | maior job ~2,5 min (#116) |
+| Suíte noturna | 02:00 de Brasília, na main | CI inteiro sem filtro, segurança completa, pilha real (ponta a ponta, simulador MQTT, carga leve, restauração do banco) | ~70 s a pilha, localmente |
+| Pré-release e produção | roadmap | mesmo pacote, só muda a configuração | — |
 
 ### Quando o pipeline roda
 
@@ -240,105 +268,106 @@ O arquivo de workflow fica em `.github/workflows/` porque esse caminho é fixo: 
 on:
   push:
     branches: [main]
+    paths-ignore: ['docs/**', '*.md', '.github/*.md']
   pull_request:
     branches: [main]
+  workflow_call:   # a suíte noturna chama o mesmo pipeline
 ```
 
-Push direto para `main` e abertura ou atualização de Pull Request que aponte para `main`. O gatilho por PR é o mais importante dos dois — é ele que permite bloquear o merge de código quebrado antes que ele chegue ao branch principal.
+O gatilho por PR é o mais importante: é ele que bloqueia o merge de código quebrado.
 
 ### Os jobs
 
 | Job | Nome exibido no PR | Função |
 |---|---|---|
-| `alteracoes` | Detectar alterações | Descobre quais partes do repositório o PR tocou e decide quais dos outros jobs rodam. |
-| `backend` | Backend (NestJS) | Lint, verificação de tipos e build da API. |
-| `frontend` | Frontend (Next.js) | Lint, verificação de tipos e build da aplicação. |
-| `migrations` | Banco e Migrations | Aplica as migrations num Postgres real e verifica a consistência entre elas e o `schema.prisma`. |
-| `testes` | Testes (NestJS) | Testes unitários e, com um Postgres real, testes funcionais da API. |
+| `alteracoes` | Detectar alterações | Decide quais dos outros jobs rodam, a partir dos arquivos alterados. |
+| `backend` | Backend (NestJS) | Lint, typecheck, build da API e dos serviços, contrato OpenAPI gerado e validado com Spectral. |
+| `testes` | Testes (NestJS) | Testes unitários e funcionais (Postgres/PostGIS real, em série). |
+| `migrations` | Banco e Migrations | Imutabilidade das migrations, `prisma validate`, migrations em banco vazio, `migrate diff --exit-code`, seed. |
+| `frontend` | Frontend (Next.js) | Lint, typecheck e build. |
+| `frontend-testes` | Testes (Next.js) | Vitest e Playwright (com a API interceptada no navegador). |
+| `ci-ok` | CI ok | O único check exigido na main. Falha se algum job falhou ou foi cancelado, diz qual e como reproduzir, e publica o tempo de cada job. |
 
-O `alteracoes` roda primeiro e sozinho; os outros quatro dependem dele e rodam em paralelo, em runners separados e independentes. A falha de um não interfere no outro.
+O `alteracoes` roda primeiro; os outros rodam em paralelo, em runners separados. Um job novo entra no portão só por estar no `needs` do `ci-ok`, sem mexer na ruleset.
 
 | O PR altera | Rodam |
 |---|---|
-| `frontend/**` | Frontend |
-| `kernelpanic-backend/**` fora de `prisma/` | Backend e Testes |
-| `kernelpanic-backend/prisma/**` ou `prisma7.config.ts` | Backend, Testes e Banco e Migrations |
-| `.github/workflows/**` | todos — a mudança é nas próprias regras |
-| só README, `docs/` ou outros arquivos da raiz | nenhum dos demais |
+| `frontend/frontend/**` (código, testes, configs de build) | Frontend e Testes (Next.js) |
+| `kernelpanic-backend/src`, `servicos`, `test` | Backend e Testes (NestJS) |
+| `kernelpanic-backend/prisma/**`, `package.json`, lockfile | Backend, Testes e Banco e Migrations |
+| `ci.yaml`, `detectar-alteracoes.sh` ou `.nvmrc` | todos: a mudança é nas próprias regras |
+| só README, `docs/` ou outros arquivos fora das aplicações | nenhum |
 
-Em push para a `main` o filtro não se aplica: tudo roda. A `main` é a referência de integração, e o status dela precisa cobrir o projeto inteiro, não só o que o último commit tocou.
+A regra completa e comentada está em `.github/scripts/detectar-alteracoes.sh`, que dá para testar localmente: `git diff --name-only main | bash .github/scripts/detectar-alteracoes.sh`.
+
+**Job pulado conta como aprovado.** Isso é intencional, por causa do filtro, mas tem um custo: um job desligado de propósito (`if: false`) também passaria despercebido. Por isso nenhum job do CI pode ser desligado sem uma issue aberta e um prazo para religar. Foi o que aconteceu até o #116: `testes` e `migrations` ficaram com `if: false` por um motivo que já não existia.
+
+### Versão do Node
+
+Todos os jobs leem a versão do `.nvmrc` da raiz (`node-version-file: .nvmrc`): **Node 24**. É uma fonte só para o CI e para quem usa `nvm`/`fnm` localmente. Os testes do backend precisam de Node ≥ 24.9 (`@nestjs/common@12` é ESM-only e o Jest só delega para o `require(esm)` nativo a partir dessa versão).
 
 ### Etapas do job `backend`
 
 | # | Etapa | Comando | O que detecta |
 |---|---|---|---|
-| 1 | Checkout | `actions/checkout@v4` | — |
-| 2 | Configuração do Node | `actions/setup-node@v4`, versão 20, cache de npm | — |
-| 3 | Instalar dependências | `npm ci` | lockfile dessincronizado do `package.json` |
-| 4 | Gerar Prisma Client | `npm run prisma:generate` | schema inválido |
-| 5 | Lint | `npm run lint` → `oxlint src/ test/` | padrões de código, promessa não aguardada |
-| 6 | Typecheck | `npm run typecheck` → `tsc --noEmit` | incompatibilidade de tipos, import quebrado |
-| 7 | Build | `npm run build` → `nest build` | falha de compilação e de emissão |
+| 1 | Instalar dependências | `npm ci` | lockfile dessincronizado do `package.json` |
+| 2 | Gerar Prisma Client | `npm run prisma:generate` | schema inválido |
+| 3 | Lint | `npm run lint` → `oxlint src/ servicos/ test/` | padrões de código, promessa não aguardada |
+| 4 | Typecheck | `npm run typecheck` → `tsc --noEmit` | incompatibilidade de tipos, import quebrado |
+| 5 | Build | `npm run build` → `nest build` | falha de compilação |
+| 6 | Build dos serviços | `npm run build:servicos` | ingestão e tratamento (vão para VPS próprias) |
+| 7 | Contrato OpenAPI | `openapi:gerar` + `openapi:validar` (Spectral, falha em aviso) | rota sem documentação, especificação inválida; o contrato fica como artefato |
 
 ### Etapas do job `testes`
 
-Este job sobe o mesmo `postgis/postgis:16-3.4` como *service container* e roda em **Node 24**, não no 20 dos demais:
+Sobe `postgis/postgis:16-3.4` (a mesma imagem do `docker-compose.yml`) como *service container*.
 
 | # | Etapa | Comando | O que detecta |
 |---|---|---|---|
-| 1 | Checkout | `actions/checkout@v4` | — |
-| 2 | Configuração do Node | `actions/setup-node@v4`, versão 24, cache de npm | — |
-| 3 | Instalar dependências | `npm ci` | lockfile dessincronizado |
-| 4 | Gerar Prisma Client | `npm run prisma:generate` | schema inválido |
-| 5 | Testes unitários | `npm run test` | regressão de lógica |
-| 6 | Aplicar migrations | `npx prisma migrate deploy` | migration que não aplica em banco vazio |
-| 7 | Testes funcionais | `npm run test:functional` | regressão de comportamento da API, contra um Postgres real |
+| 1 | Testes unitários | `npm run test` (~10 s) | regressão de lógica, com o Prisma mockado |
+| 2 | Testes funcionais | `npm run test:functional` (~60 s) | regressão de comportamento da API contra o banco real |
 
-Os testes unitários rodam antes das migrations de propósito: eles não dependem do banco, então falham mais rápido e mais barato.
+Os funcionais recriam o banco `kernelpanic_test` no `globalSetup` e rodam **em série** (`--runInBand`): as specs dividem esse banco e, em paralelo, uma contava os registros da outra. Os padrões de teste (`JWT_SECRET`, limites, MQTT desligado) vêm de `test/bootstrap.ts` nas duas suítes, então nada depende do `.env` de quem roda.
 
-### Etapas do job `frontend`
+### Etapas do job `frontend-testes`
 
 | # | Etapa | Comando | O que detecta |
 |---|---|---|---|
-| 1 | Checkout | `actions/checkout@v4` | — |
-| 2 | Configuração do Node | `actions/setup-node@v4`, versão 20, cache de npm | — |
-| 3 | Instalar dependências | `npm ci` | lockfile dessincronizado |
-| 4 | Lint | `npm run lint` → `eslint` | regras do `eslint-config-next`, incluindo as de React Hooks |
-| 5 | Typecheck | `npm run typecheck` → `next typegen && tsc --noEmit` | incompatibilidade de tipos, rota ou prop inválida |
-| 6 | Build | `npm run build` → `next build` | falha de compilação e de geração das rotas |
+| 1 | Testes unitários | `npm run test` (Vitest, jsdom) | funções, hooks e componentes |
+| 2 | Testes funcionais | `npm run test:functional` (Playwright) | telas no build de produção, com a API interceptada |
 
-O `eslint` distingue erro de aviso: erro derruba o job, aviso apenas aparece no log. Os avisos existentes hoje são de navegação interna feita com `window.location.href` em vez de `useRouter().push()`.
+Os funcionais do front **não são ponta a ponta**: a API é falsa. O ponta a ponta com a pilha real está na suíte noturna (`npm run test:e2e`).
 
 ### Etapas do job `migrations`
 
-Este job sobe um banco de dados de verdade como *service container* e o descarta ao final:
-
-```yaml
-services:
-  postgres:
-    image: postgis/postgis:16-3.4
-```
-
 | # | Etapa | Comando | O que detecta |
 |---|---|---|---|
-| 1 | Checkout | `actions/checkout@v4` com `fetch-depth: 0` | — |
-| 2 | Migrations existentes não podem ser alteradas | `git diff --diff-filter=MDR` sobre `prisma/migrations` | migration já mergeada que foi editada, apagada ou renomeada |
-| 3 | Configuração do Node e `npm ci` | — | — |
-| 4 | Validar schema | `prisma validate` | erro de sintaxe ou relação inválida no `schema.prisma` |
-| 5 | Criar shadow database | `CREATE DATABASE kernelpanic_shadow` | — |
-| 6 | Aplicar migrations em banco vazio | `prisma migrate deploy` | SQL inválido, extensão indisponível, ordem de migrations quebrada |
-| 7 | Diferença entre `schema.prisma` e migrations | `prisma migrate diff --exit-code` | schema e migrations dessincronizados |
-| 8 | Seed | `npm run db:seed` | seed quebrado por mudança de schema |
+| 1 | Migrations existentes não podem ser alteradas (só PR) | `git diff --diff-filter=MDR` sobre `prisma/migrations` | migration já mergeada editada, apagada ou renomeada |
+| 2 | Validar schema | `prisma validate` | erro no `schema.prisma` |
+| 3 | Aplicar migrations em banco vazio | `prisma migrate deploy` | SQL inválido, extensão indisponível, ordem quebrada |
+| 4 | Diferença entre schema e migrations | `prisma migrate diff --exit-code` | schema e migrations dessincronizados |
+| 5 | Seed | `npm run db:seed` | seed quebrado por mudança de schema |
 
-A etapa 2 só roda em Pull Request. Em push direto para a `main` ela é pulada, porque nesse ponto o merge já aconteceu e a verificação não teria o que impedir.
+### Checks de processo (guardrails)
 
-### O workflow de padrão de commit e PR
+Ficam fora do `ci.yaml` porque reagem a eventos que o pipeline não quer (edição de título, review). Cada um, quando falha, diz o próximo passo.
 
-Fica num arquivo separado, `padrao-commit-pr.yaml`, e contribui com um quarto check ao Pull Request: **Padrão de commit e PR**.
+| Check | Workflow | O que garante |
+|---|---|---|
+| Estratégia de branch | `estrategia-branch.yaml` | destino `main`, branch `tipo/SCRUM-{ID}-descricao`, título e commits `tipo(SCRUM-{ID}): descrição`, mesmo ID na branch e no título |
+| Requisito vinculado | `rastreabilidade-requisito.yaml` | toda tarefa da branch e dos commits ligada a um Requisito no Jira; publica o mapa no PR e em cada commit |
+| `revisao/aprovada` | `revisao-exigida.yaml` | 1 aprovação de quem não é o autor, no commit atual; PR `docs` só de documentação dispensa |
+| commitlint (local) | `.husky/commit-msg` + `.commitlintrc.cjs` | a mensagem no padrão antes do commit existir |
 
-Ele valida com a mesma regra o título do PR e a mensagem de cada commit que o PR traz, pulando os commits de merge. A regra está em [[Processos da equipe|Processos-da-equipe]]: tipo válido, escopo numa das formas aceitas (`USxx-yy`, `#N`, `not-US`, ou ausente para `docs` e `chore`), espaço depois dos dois-pontos e resumo não vazio. Comprimento não é verificado.
+Depois do merge: `concluir-tarefa.yaml` move a tarefa para Concluído no Jira e `requisitos-no-commit.yaml` copia o mapa de Requisitos para o commit da main.
 
-É o gate que sustenta a [[Rastreabilidade de requisitos|Rastreabilidade-de-requisitos]] na prática: sem ele, o escopo que liga o commit à User Story é convenção, e convenção não verificada decai.
+### Main vermelha
+
+`main-vermelha.yaml` observa o `CI` e a `Suíte noturna` na main. Na falha, abre uma issue com o label `main-vermelha` (link do run, commit, autor e a regra "corrigir ou reverter, prioridade zero"). Falha nova enquanto ela está aberta vira comentário. A issue fecha sozinha quando o workflow volta a ficar verde. O README mostra o badge do CI e da suíte noturna.
+
+### Suíte noturna e candidato
+
+`suite-noturna.yaml` roda às 02:00 de Brasília (`0 5 * * *` em UTC) e manualmente, sempre na main, e não roda se o HEAD já passou. Ela chama o `ci.yaml` inteiro (sem filtro), roda a segurança completa (informativa por enquanto) e a pilha real (`.github/scripts/pilha-e2e.sh`, que também roda localmente). Se ficar verde, grava o status `suite-noturna` no SHA testado e a tag `candidato/AAAA-MM-DD`. Só um SHA com esse status passa no `verificar-candidato.yaml`, o portão da pré-release.
 
 ---
 
@@ -370,19 +399,15 @@ Backend e frontend verificam código. O job `migrations` verifica uma coisa de n
 
 Mantê-lo separado significa que a falha aparece nomeada no Pull Request — quem vê "Banco e Migrations" em vermelho já sabe onde procurar, sem abrir log.
 
-### Por que o job de testes roda em Node 24 e os outros no 20
+### Por que uma versão do Node só, num arquivo só
 
-`@nestjs/common@12` é ESM-only, e o `require` do sandbox do Jest só delega para o `require(esm)` nativo a partir do Node 24.9. Em Node 20, toda spec que importe `@nestjs/common` falha com *"Must use import to load ES Module"*.
-
-Os demais jobs seguem no Node 20 porque lint, typecheck e build **não executam** o código — apenas o analisam. Só o job que roda os testes precisa da versão mais nova, e isolá-lo evita arrastar a mudança de runtime para o resto do pipeline antes da hora.
-
-Essa divergência é dívida técnica consciente: quando o projeto subir para Node 24 por inteiro, ela some. Vale registrar para que ninguém "uniformize" as versões sem entender por que elas diferem.
+Até o #116 o job de testes rodava em Node 24 e o resto, por um tempo, em Node 20. A divergência fazia sentido enquanto só os testes executavam código ESM-only, mas virou fonte de erro ("passa no build, quebra no teste"). Hoje todos os jobs leem o `.nvmrc` (24). Mudar de versão é mudar uma linha, e a mudança liga todos os jobs do CI.
 
 ### Por que a imagem `postgis/postgis` e não `postgres`
 
 A migration `20260916141725_adicionar_leituras_brutas_postgis` executa `CREATE EXTENSION IF NOT EXISTS "postgis"`, e a imagem oficial do Postgres não traz essa extensão disponível para instalação. Com `postgres:16-alpine` a migration falha nessa linha.
 
-> **Atenção:** o `docker-compose.yml` do backend ainda usa `postgres:16-alpine`. Quem subir o ambiente local por ele não consegue aplicar as migrations. Trocar a imagem por `postgis/postgis:16-3.4` resolve.
+O `docker-compose.yml` do backend usa a mesma imagem (`postgis/postgis:16-3.4`), com tag fixa, nunca `latest`. CI, suíte noturna e ambiente local sobem o mesmo PostgreSQL 16 com PostGIS 3.4. Mudar a versão é mudar o compose e o `ci.yaml` no mesmo PR.
 
 ### O que é o shadow database
 
@@ -435,11 +460,9 @@ Migrations são **append-only**, como commit que já foi enviado: a correção �
 
 A etapa 2 do job usa `--diff-filter=MDR`: pega arquivo modificado, apagado e renomeado. Migration nova entra no diff como `A` (*added*) e passa normalmente.
 
-### Por que o padrão de commit fica num workflow separado
+### Por que os checks de processo ficam em workflows separados
 
-Porque ele precisa de um gatilho que os outros não querem. Verificar o título do PR exige reagir ao evento `edited` — sem isso, corrigir um título reprovado não dispara nova verificação e o check fica vermelho para sempre.
-
-Se esse tipo fosse adicionado ao `ci.yaml`, toda edição de título ou de descrição do PR reexecutaria build, typecheck e o job de banco inteiro.
+Porque eles precisam de gatilhos que o pipeline não quer. Verificar o título do PR exige reagir ao evento `edited`, e a revisão exige `pull_request_review`. Se esses eventos estivessem no `ci.yaml`, toda edição de descrição ou review reexecutaria build, testes e o job de banco inteiro.
 
 ### Por que o título do PR entra por variável de ambiente
 
@@ -456,7 +479,7 @@ E não interpolado direto dentro do `run:`. A diferença importa: `${{ }}` é su
 
 ### Por que jobs separados em vez de um só
 
-1. **Paralelismo** — os três rodam ao mesmo tempo, reduzindo o tempo total
+1. **Paralelismo** — os jobs rodam ao mesmo tempo, reduzindo o tempo total
 2. **Diagnóstico** — o Pull Request mostra qual deles falhou sem precisar abrir o log
 3. **Isolamento** — cada job roda em uma máquina limpa, então uma instalação não contamina a outra
 
@@ -466,9 +489,9 @@ Cada execução começa numa máquina limpa. O parâmetro `cache: 'npm'` do `set
 
 O `cache-dependency-path` precisa apontar para o lockfile de cada subprojeto. Sem isso, a action procuraria um lockfile na raiz do repositório e não encontraria nada.
 
-### Por que `fetch-depth: 0` só no job de migrations
+### Por que `fetch-depth: 0` só onde compara histórico
 
-Por padrão o `actions/checkout` baixa apenas o commit mais recente, o que é suficiente para compilar. A verificação de migrations alteradas precisa comparar o PR com o commit base, e para isso o histórico precisa estar disponível. Os outros dois jobs continuam com o checkout raso, que é mais rápido.
+Por padrão o `actions/checkout` baixa apenas o commit mais recente, o que basta para compilar e testar. O `alteracoes` (que compara o PR com a base) e o `migrations` (que verifica migrations alteradas) precisam do histórico; os outros ficam com o checkout raso, que é mais rápido.
 
 ### Por que o filtro de caminho usa um job detector
 
@@ -490,7 +513,7 @@ if: needs.alteracoes.outputs.backend == 'true'
 
 A diferença é que aqui o job é **pulado**, não ausente — e job pulado é reportado como bem-sucedido para efeito de branch protection. O PR continua mergeável.
 
-Uma regra tem prioridade sobre as outras: alteração em `.github/workflows/**` liga os três jobs. Quando o que está mudando são as próprias regras de verificação, não faz sentido confiar nelas para decidir o que verificar.
+Uma regra tem prioridade sobre as outras: alteração no `ci.yaml`, no `detectar-alteracoes.sh` ou no `.nvmrc` liga todos os jobs. Quando o que está mudando são as próprias regras de verificação, não faz sentido confiar nelas para decidir o que verificar.
 
 ---
 
@@ -498,22 +521,20 @@ Uma regra tem prioridade sobre as outras: alteração em `.github/workflows/**` 
 
 ### Configurar os checks obrigatórios
 
-Em Settings → Branches → regra do `main`, marque **Require status checks to pass before merging** e selecione:
+Na ruleset da `main` (Settings → Rules → Rulesets), em **Require status checks to pass**, ficam:
 
-- `Detectar alterações`
-- `Backend (NestJS)`
-- `Frontend (Next.js)`
-- `Testes (NestJS)`
-- `Banco e Migrations`
-- `Padrão de commit e PR`
+- `CI ok`: representa todos os jobs do `ci.yaml` (um job novo entra pelo `needs`, sem mexer aqui)
+- `Estratégia de branch`
+- `Requisito vinculado`
+- `revisao/aprovada`
 
-Os quatro do meio podem aparecer como *Skipped* quando o PR não toca a parte correspondente. Isso conta como sucesso e não impede o merge.
+Os jobs do CI podem aparecer como *Skipped* quando o PR não toca a parte correspondente. Isso conta como sucesso no `CI ok`.
 
 Sem isso, o pipeline apenas informa o resultado, mas não impede o merge de código quebrado.
 
 ### Quando o pipeline quebra
 
-Build quebrado no branch principal é prioridade máxima. Para diagnosticar: aba **Actions** → execução com falha → job em vermelho → expandir a etapa que falhou para ver o log completo.
+Build quebrado no branch principal é prioridade máxima, e o `main-vermelha.yaml` abre uma issue com o label `main-vermelha`. Para diagnosticar: o `CI ok` diz qual job falhou; abra o job, leia o primeiro `::error::` e reproduza localmente com o mesmo comando da etapa.
 
 ### Erros comuns
 
@@ -528,19 +549,14 @@ Build quebrado no branch principal é prioridade máxima. Para diagnosticar: aba
 | `You must set datasource.shadowDatabaseUrl` | `SHADOW_DATABASE_URL` ausente no ambiente. |
 | `was modified after it was applied` | Uma migration já aplicada foi editada. Crie uma migration nova. |
 | `Migrations já existentes na main foram alteradas` | Mesma causa acima, detectada antes de chegar ao banco. |
-| `Título do PR fora do padrão` ou `Commit fora do padrão` | Mensagem fora do formato `tipo(escopo): resumo`. |
+| `Título do PR fora do padrão` ou `Commit fora do padrão` | Mensagem fora do formato `tipo(SCRUM-{ID}): descrição`. |
+| `Configuration key "JWT_SECRET" does not exist` só no CI | Teste lendo o `.env` local; os padrões de teste ficam em `test/bootstrap.ts`. |
+| Teste funcional que falha só às vezes, com contagem diferente | Spec contando a tabela inteira; conte só o que a própria spec gravou. |
 | Build falha só na CI, passa localmente | Dependência instalada localmente mas ausente do `package.json`, ou arquivo não commitado. |
 
 ### Evolução prevista
 
-Na ordem em que fazem sentido:
-
-1. ~~**Testes automatizados**~~ — feito: o job `testes` roda a suíte unitária e a funcional contra um Postgres real. O que falta é cobertura, não infraestrutura
-2. **Verificação de formatação** com `prettier --check`. Depende de um commit dedicado que formate a base — hoje 33 arquivos do backend divergem do `.prettierrc`, e o gate nasceria vermelho. O melhor momento é logo após um merge geral
-3. **Normalização de fim de linha** com `.gitattributes` (`* text=auto eol=lf`). Sem ela, quem usa Windows recebe o working tree com CRLF e qualquer comparação byte a byte acusa 100% dos arquivos
-4. **Verificação de segurança**: `dependency-review-action` para dependência com vulnerabilidade conhecida e varredura de segredo commitado
-5. **Build do firmware ESP32**, caso o componente passe a ser versionado neste repositório
-6. **Pipeline de CD**, publicando os builds já verificados por este workflow
+O que falta (formatação com `prettier --check`, `.gitattributes`, segurança bloqueante, empacotamento, pré-release, release, hotfix e monitoramento) está em [[Roadmap DevOps|Roadmap-DevOps]], com as dependências e o que é decisão pendente.
 
 ---
 

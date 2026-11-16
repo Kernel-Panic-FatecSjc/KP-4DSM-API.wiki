@@ -208,32 +208,11 @@ o diff já mostra.
 
 Um espaço depois dos dois-pontos, sempre.
 
-### Tipos
+### Tipos e escopo
 
-| Tipo | Quando usar |
-|---|---|
-| `feat` | funcionalidade nova |
-| `fix` | correção de bug |
-| `docs` | documentação, README, wiki |
-| `style` | ajuste visual ou de formatação, sem mudança de comportamento |
-| `chore` | manutenção, dependências, configuração |
-| `refactor` | mudança de estrutura sem alterar comportamento |
-| `test` | apenas testes |
+A regra vigente está em [[Padrão de Commit|Padrão-de-Commit]]: `tipo(SCRUM-{ID}): descrição`, onde `SCRUM-{ID}` é a tarefa no Jira. Tipos: `feat`, `fix`, `docs`, `style`, `refactor`, `test`, `chore`, `ci`, `hotfix`, `revert`. O mesmo ID aparece na branch (`tipo/SCRUM-{ID}-descricao-curta`) e no título do PR, e a tarefa precisa estar ligada a um Requisito no Jira: é o elo da [[Rastreabilidade de requisitos|Rastreabilidade-de-requisitos]].
 
-Os cinco primeiros já aparecem no histórico do projeto. `refactor` e `test` estão previstos e ainda não foram usados.
-
-### Escopo: o elo com o requisito
-
-| Escopo | Quando usar | Exemplo real |
-|---|---|---|
-| `USxx-yy` | tarefa de uma User Story do backlog. `xx` é o número da história, `yy` o da tarefa dentro dela | `feat(US01-02): implementar login JWT em cookie e CRUD de usuários` |
-| `#N` | tarefa de item técnico, onde `N` é o número da issue no GitHub | `feat(#39): Trigger de disparo automático de alertas` |
-| `not-US` | trabalho sem vínculo com história nem issue | `fix(not-US): Remove pasta de teste que causava conflito na merge` |
-| *(sem escopo)* | `docs` e `chore` que não pertencem a nenhum item rastreável | `docs: Atualização do README` |
-
-A distinção entre `USxx-yy` e `#N` é a natureza do item: o primeiro entrega valor descrito numa história do backlog, o segundo resolve algo técnico que existe como issue mas não como história — pipeline, modelagem, configuração de infraestrutura.
-
-Preferir `#N` a `not-US` sempre que possível. `not-US` não deixa rastro nenhum: quem lê o histórico depois não tem para onde ir. Se o trabalho merece um commit, normalmente merece uma issue.
+> Os escopos antigos (`USxx-yy`, `#N`, `not-US`) aparecem no começo do histórico e não são mais aceitos pelos checks.
 
 ### O resumo
 
@@ -266,15 +245,12 @@ O corpo não descreve o diff. Ele responde ao que não se enxerga no código: po
 
 ### Pontos padronizados a partir do histórico
 
-- **`not-US`, não `Not-US`.** As duas grafias aparecem igualmente no histórico. Fica a minúscula, por coerência com o tipo
 - **Espaço obrigatório depois dos dois-pontos**
 - **Frase nominal, não imperativo.** A versão anterior desta regra pedia imperativo, o que nunca foi a prática do time. Prevaleceu o uso real
 
 ### Verificação
 
-O padrão é verificado automaticamente no pipeline. O workflow `.github/workflows/padrao-commit-pr.yaml` roda a cada Pull Request e valida o **título do PR** e a **mensagem de cada commit** que o PR traz, excluindo os commits de merge. O check aparece como **Padrão de commit e PR**.
-
-O que é verificado: o tipo, a forma do escopo, o espaço depois dos dois-pontos e a existência de um resumo. Comprimento não é verificado.
+O padrão é verificado em dois pontos. Localmente, o hook `commit-msg` (husky + commitlint, regra em `.commitlintrc.cjs`) recusa a mensagem antes de o commit existir. No PR, o check **Estratégia de branch** (`.github/workflows/estrategia-branch.yaml`) valida o título do PR, a mensagem de cada commit (sem os merges), o nome da branch e o mesmo ID na branch e no título. O check **Requisito vinculado** confere no Jira se a tarefa está ligada a um Requisito.
 
 Para corrigir um commit já enviado: `git commit --amend` no último, `git rebase -i` nos anteriores, seguido de push forçado na sua branch. Corrigir o título do PR dispara a verificação de novo sozinho.
 

@@ -36,6 +36,8 @@ A pipeline de CI deve utilizar uma configuração compatível com a versão do b
 
 Atualizações dessas dependências devem ser tratadas como mudanças técnicas, com testes e revisão antes da implantação.
 
+**Como está hoje:** desenvolvimento (`docker-compose.yml`) e CI (`ci.yaml` e suíte noturna) usam a mesma imagem, `postgis/postgis:16-3.4` (PostgreSQL 16, PostGIS 3.4), com tag fixa; a versão do Prisma está travada no `package-lock.json`. A imagem vale só para desenvolvimento e CI. **Na VM** (pré-release e produção) o banco não roda em Docker: a versão instalada de PostgreSQL e PostGIS deve ser registrada por ambiente, e o deploy imprime no resumo as versões de PostgreSQL, PostGIS e Prisma em uso (previsto no [[Roadmap DevOps|Roadmap-DevOps]], Fase 4).
+
 ### 1.3. Manutenção e integridade do banco
 
 A manutenção do banco de dados deve seguir práticas que garantam a disponibilidade, a integridade, a segurança e o desempenho das operações.
@@ -61,8 +63,8 @@ A integridade do banco de dados depende do controle estrito de quem possui autor
 
 O banco de dados é um detalhe de infraestrutura e não deve ditar a implementação das regras de negócio. O projeto não "promete" um banco PostgreSQL para as regras de negócio centrais.
 
-* **Repository Pattern (Portas e Adaptadores):** O código da aplicação (camada de *Services* ou *Use Cases* no NestJS) está expressamente proibido de instanciar ou injetar o `PrismaService` diretamente.
-* Deve-se criar uma **Interface** (ex: `IAlertasRepository`) que a regra de negócio consome. A implementação concreta dessa interface (que usa o Prisma e o PostgreSQL) fica isolada na camada de infraestrutura. Isso garante que o sistema possa ser testado de forma unitária sem depender de um banco real e facilita qualquer mudança futura de tecnologia.
+* **Repository Pattern (Portas e Adaptadores): meta com migração gradual.** A regra de negócio deve depender de uma interface (ex.: `IAlertasRepository`), e a implementação com Prisma fica na camada de infraestrutura. Isso permite testar a regra sem banco real e trocar a tecnologia depois.
+* **Situação atual:** a regra ainda não é cumprida. 18 services injetam o `PrismaService` diretamente e não existe nenhum `I*Repository`. Até a equipe decidir se isso vira regra obrigatória (decisão pendente no [[Roadmap DevOps|Roadmap-DevOps]]), vale: código novo não aumenta o acoplamento sem justificar no PR, e a migração dos services existentes é feita por tarefa, um módulo por vez. A trava automática (lint que barra `PrismaService` em service novo, com lista de exceções para os atuais) está no roadmap.
 
 ## **2. Modelo de Dados e Regras de Negócio**
 
@@ -158,6 +160,25 @@ A pipeline deve bloquear o merge caso uma verificação obrigatória falhe.
 
 A validação de uma migration não se limita à execução bem-sucedida do SQL: os testes também devem confirmar o comportamento esperado da aplicação e a integridade dos dados.
 
+**Como a CI cumpre hoje** (jobs `migrations` e `testes`, ver [[Integração contínua|Integracao-continua]]):
+
+| Item | Como | Situação |
+|---|---|---|
+| 1. Validar schema | `prisma validate` | coberto |
+| 2. Banco efêmero compatível | service `postgis/postgis:16-3.4`, a mesma imagem do compose | coberto |
+| 3. Migrations desde o início | `prisma migrate deploy` em banco vazio | coberto |
+| 4. Objetos SQL personalizados | o `migrate deploy` executa o SQL; os testes funcionais exercitam as triggers | coberto |
+| 5. Testes de integração | `npm run test:functional` contra o banco real (em série) | coberto |
+| 6. Trigger `trg_avaliar_alertas_lote` | exercitada indiretamente: specs que gravam medidas e conferem os alarmes (`fluxo-telemetria`, `alarmes`, `relatorio-incidentes`) | **parcial**: falta uma spec dedicada às regras da trigger (tarefa) |
+| 7. Operações geoespaciais | `relatorio-incidentes.spec.ts` (filtro por raio com PostGIS) | **parcial**: demais consultas espaciais sem teste (tarefa) |
+| 8. Divergência de schema | `prisma migrate diff --exit-code` | coberto |
+| 9. Resultados no Code Review | checks no PR; o `CI ok` lista o job que falhou e o tempo de cada um | coberto |
+| Imutabilidade de migration mergeada | `git diff --diff-filter=MDR` em `prisma/migrations` (só PR) | coberto |
+| Seed | `npm run db:seed` | coberto |
+| Restauração (6.2) | suíte noturna | coberto com dados de seed |
+
+O bloqueio do merge depende de o check `CI ok` estar exigido na ruleset da `main`.
+
 ### **3.4. Code Review**
 
 O revisor deve verificar:
@@ -176,17 +197,19 @@ Mudanças potencialmente destrutivas ou de alto impacto devem ter seus riscos ex
 
 ### **3.5. Staging e homologação**
 
-Após a aprovação no Code Review e a aprovação da pipeline, a alteração deve ser implantada em Staging.
+**Situação atual:** não existe ambiente de staging com banco próprio. O que existe é um **preview** (`publicar-staging.yaml`): o revisor coloca o label `staging` no PR, e o código integrado com a main vai para a branch `staging`, sem deploy e sem banco próprio. Não bloqueia o merge.
 
-O ambiente deve utilizar banco e credenciais independentes de Produção.
+**Previsto (roadmap):** a **pré-release**, uma VM clone da produção, com banco e credenciais independentes, que só recebe um commit aprovado na suíte noturna. Ela é o ensaio das migrations: `prisma migrate deploy` roda primeiro na pré-release e só depois na produção, com o mesmo pacote. Ver [[Roadmap DevOps|Roadmap-DevOps]], Fase 4.
 
-A validação deve incluir:
+A validação na pré-release deve incluir:
 
 * Aplicação das migrations.
 * Testes integrados da funcionalidade.
 * Verificação das regras de negócio afetadas.
 * Validação das operações SQL críticas.
 * Avaliação de erros e regressões.
+
+Enquanto a VM não existe, a suíte noturna cobre parte disso: migrations do zero, seed e ponta a ponta com banco real.
 
 ### **3.6. Merge e release**
 
@@ -200,6 +223,8 @@ Após o cumprimento da Definition of Done e o aceite exigido:
 `npx prisma migrate deploy`
 
 A execução deve ocorrer de forma controlada, com proteção contra execuções concorrentes de migrations no mesmo ambiente.
+
+Quando a pré-release existir, esse mesmo `migrate deploy` terá rodado antes nela (ensaio), com o mesmo pacote. **O rollback do código não desfaz o banco:** por isso mudanças incompatíveis seguem expand/contract (seção 4), para que a versão anterior da aplicação continue funcionando com o schema novo.
 
 As credenciais utilizadas para a implantação devem ter apenas as permissões necessárias para a operação.
 
@@ -223,6 +248,13 @@ Alterações no banco de dados apresentam alto risco de quebra de integração. 
 * **Início da Sprint:** A modelagem de novas tabelas, alteração profunda de relacionamentos, remoção de colunas e criação de índices (como o GiST do PostGIS) devem ser definidas e executadas exclusivamente nos primeiros dias da Sprint. Após essa fase, o core estrutural do banco é congelado para a Sprint atual.
 * **Meio da Sprint:** Apenas pequenas alterações corretivas ou não-destrutivas (ex: adição de um campo não obrigatório, ajustes em views/triggers específicas isoladas).
 * **Fim da Sprint:** É **terminantemente proibido** realizar ou aprovar PRs com alterações no `schema.prisma` ou migrations estruturais nos últimos dias da Sprint. Esse período é exclusivo para estabilização, testes E2E e validação de carga.
+
+**Exceções explícitas** (a janela é um acordo do time: a CI não trava PR por data):
+
+* **Hotfix de produção:** segue o fluxo de hotfix, com o registro de aprovação no Confluence (7.2).
+* **Fase Contract planejada:** a remoção de um expand/contract já combinada na Sprint Planning.
+
+Fora disso, PR de schema no fim da Sprint precisa da justificativa no PR e da assinatura de 2 desenvolvedores, a mesma regra de mudança crítica (7.2).
 
 ## **4. Evolução Segura do Schema: Expand/Contract**
 
@@ -336,6 +368,8 @@ Os testes devem ocorrer periodicamente em um ambiente isolado e verificar:
 
 Os resultados devem ser registrados para auditoria e melhoria contínua.
 
+**Como está hoje:** a suíte noturna faz o teste de restauração com dados de seed e sintéticos, nunca dados reais (5.2): `pg_dump` do banco semeado, `pg_restore` num banco efêmero e comparação de extensão PostGIS, triggers, constraints e contagem de linhas por tabela, com o tempo medido no resumo do run. Esse tempo é referência para o volume do seed, não o RTO de produção. O teste com o backup real depende da VM e de quem executa o backup (1.4: a infraestrutura do cliente).
+
 ### **6.3. RPO e RTO**
 
 O projeto deve definir, com participação das áreas responsáveis pelo negócio:
@@ -344,6 +378,8 @@ O projeto deve definir, com participação das áreas responsáveis pelo negóci
 * **RTO (Recovery Time Objective):** tempo máximo desejado para restabelecer o serviço.
 
 A estratégia de backup, replicação e recuperação deve ser compatível com esses objetivos.
+
+**Decisão pendente:** RPO, RTO, frequência e retenção de backup, e quem executa o backup em produção, ainda não foram definidos com o cliente. Até lá, nenhum valor é prometido aqui (ver [[Roadmap DevOps|Roadmap-DevOps]], Decisões pendentes).
 
 ### **6.4. Falha em migrations e recuperação de Produção**
 
@@ -392,7 +428,7 @@ O teste deve descrever e registrar:
 * Latência p50/p95/p99, taxa efetiva, erros, filas/atrasos e conferência de perda ou duplicidade de dados.
 * O resultado antes/depois quando a mudança pretende melhorar desempenho, além de limitações que impeçam extrapolar a medição para Produção.
 
-A arquitetura deve suportar uma base de **100.000 usuários ativos** e sustentar picos de **10.000 requisições por segundo (10k RPS)**. Para a cadeia de ingestão, o critério de referência documentado é p95 ponta a ponta abaixo de 2 segundos, sem perda de pacotes. O procedimento, scripts, resultados e limitações atuais estão em [[Teste de carga da ingestão](https://www.google.com/search?q=teste-de-carga-ingestao.md)](https://www.google.com/search?q=teste-de-carga-ingestao.md); esse relatório deve ser atualizado quando uma nova medição substituir ou complementar a linha de base. Os resultados medidos apenas em ambiente local não representam garantia de capacidade em Produção; a medição oficial deve ocorrer via CI/CD.
+**Alvos de capacidade:** não há requisito do cliente para número de usuários ou de requisições por segundo; esses alvos estão em aberto (pontos P18/P19 da equipe). O critério de referência documentado hoje é o do plano de QA para a cadeia de ingestão: **p95 ponta a ponta abaixo de 2 segundos, sem perda de pacotes**. Há uma proposta da equipe de flexibilizar para 10 s, também em aberto. O procedimento, os scripts, os resultados e as limitações estão em [Teste de carga da ingestão](https://github.com/Kernel-Panic-FatecSjc/KP-4DSM-API/blob/main/docs/teste-de-carga-ingestao.md); esse relatório deve ser atualizado quando uma nova medição substituir ou complementar a linha de base. Medições locais não garantem capacidade em produção. A suíte noturna roda uma carga leve toda noite, com os limites em variáveis do repositório, para pegar regressão; a medição oficial de capacidade depende da pré-release.
 
 Em alterações específicas de banco, como criação de índice ou modificação de consulta, também devem ser comparados planos e tempos de consultas representativas e custo de escrita, usando volume de dados que represente o cenário avaliado. A decisão de adotar ou não a mudança e os riscos operacionais devem constar na tarefa ou no Pull Request.
 
@@ -400,8 +436,8 @@ Em alterações específicas de banco, como criação de índice ou modificaçã
 
 Para garantir governança total sobre o que é executado no banco, cada mudança estrutural ou incidente de performance exige uma trilha de auditoria formal:
 
-* **Aprovação de Mudanças Críticas:** Alterações estruturais ou alterações em regras de negócio rodando no banco (como a `trg_avaliar_alertas_lote`) devem estar documentadas no **Confluence** e assinadas (validadas) por **pelo menos 2 desenvolvedores (Double Check)**. Esse registro documentará "quem assinou e aprovou" e "o script exato que rodou".
-* **Post-mortem de Incidentes:** Em caso de falhas em migrations, quedas de desempenho sob os alvos de carga estipulados (10k RPS), locks ou regressões, é obrigatória a geração de um "Relatório de Incidente de Banco". O documento deve rastrear a origem do problema, mapear a alteração causadora, detalhar a correção aplicada e ser armazenado na base de conhecimento do projeto.
+* **Aprovação de Mudanças Críticas:** Alterações estruturais ou alterações em regras de negócio rodando no banco (como a `trg_avaliar_alertas_lote`) devem estar documentadas no **Confluence** e assinadas (validadas) por **pelo menos 2 desenvolvedores (Double Check)**. Esse registro documentará "quem assinou e aprovou" e "o script exato que rodou". O link desse registro vai no corpo do PR que altera `prisma/migrations/**` (bloco "Banco de dados" do template de PR); a trava automática que exige o link está no roadmap.
+* **Post-mortem de Incidentes:** Em caso de falhas em migrations, quedas de desempenho abaixo dos alvos de carga (7.1), locks ou regressões, é obrigatória a geração de um "Relatório de Incidente de Banco". O documento deve rastrear a origem do problema, mapear a alteração causadora, detalhar a correção aplicada e ser armazenado na base de conhecimento do projeto.
 
 ## **8. Definition of Ready (DoR) para Tarefas de Banco de Dados**
 

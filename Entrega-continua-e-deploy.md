@@ -2,7 +2,7 @@
 
 Como o código verificado pela [[Integração contínua|Integracao-continua]] chega — ou vai chegar — a produção: pipeline, ambientes, separação entre deploy e release, segurança e gestão de segredos.
 
-> **Estado atual:** o projeto implementa apenas CI. O pipeline verifica o código, mas não publica nada em nenhum ambiente; o deploy continua sendo manual. Esta página descreve o alvo e as decisões já tomadas sobre ele.
+> **Estado atual:** o projeto implementa CI (PR) e a suíte noturna, que marca o commit testado como candidato (`suite-noturna` + tag `candidato/AAAA-MM-DD`) e tem o portão `verificar-candidato.yaml`. Não há deploy automático: pré-release, release e hotfix estão escritos como rascunho desabilitado, à espera da VM. O plano por fases e o fluxo alvo estão em [[Roadmap DevOps|Roadmap-DevOps]]. Esta página descreve o alvo e as decisões já tomadas sobre ele.
 
 ## Pipeline
 

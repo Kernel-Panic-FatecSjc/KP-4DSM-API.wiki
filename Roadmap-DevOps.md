@@ -1,0 +1,161 @@
+# Roadmap DevOps
+
+Plano para o pipeline e o processo de entrega do DATA PANIC, com o que já está pronto, o que é rascunho e o que depende de decisão. Referência: *Continuous Integration*, de Martin Fowler.
+
+**Tese:** o pipeline e o processo são um **guardrail**. Eles levam o dev ao processo certo mesmo quando ele está com pressa ou perdido. Para cada regra a pergunta é: *se o dev estiver com pressa, ele consegue fazer errado?* Se consegue, falta uma trava. Se só a wiki impede, é um aviso, não um guardrail. Toda trava que falha diz qual é o próximo passo.
+
+---
+
+## Princípio de estágios
+
+O PR é o **commit build**: veredito em cerca de 10 minutos, com erro que o dev corrige na hora (Fowler, "Keep the build fast"). A **suíte noturna** é o estágio secundário, com o que é lento. A **pré-release** é um clone da produção e só recebe um commit que passou na suíte noturna.
+
+**Regra de ouro para decidir onde um teste mora:** *cabe em ~10 min e dá erro acionável para quem abriu o PR?* Sim → PR. Não → noturna.
+
+## Fluxo alvo
+
+```mermaid
+flowchart TD
+    PR[PR para a main] --> G["Checks guardrail<br/>Requisito vinculado · Estratégia de branch<br/>Revisão exigida · commitlint"]
+    G --> CI1["CI estágio 1<br/>lint · typecheck · testes unitários"]
+    CI1 --> CI2["CI estágio 2<br/>funcionais · migrations · OpenAPI"]
+    CI2 --> CI3["CI estágio 3<br/>segurança"]
+    CI3 --> CI4["CI estágio 4<br/>empacotar pacote-sha.tar.gz"]
+    CI4 -.->|label do revisor| PV[Preview opcional]
+    CI4 --> M[Merge na main]
+    M -->|CI vermelho na main| MV["Issue main-vermelha<br/>corrigir ou reverter: prioridade zero"]
+    M --> N["Suíte noturna<br/>ponta a ponta · carga · segurança completa · restauração"]
+    N -->|vermelha| MV
+    N -->|verde| C["Status suite-noturna no SHA<br/>tag candidato/AAAA-MM-DD"]
+    C --> PRE["Pré-release (VM)<br/>mesmo pacote · migrate deploy · /saude · e2e<br/>rollback automático"]
+    PRE --> AP{Aprovação humana<br/>e e2e verde}
+    AP --> PROD["Produção<br/>mesmo pacote, só muda a configuração"]
+    PROD --> MON[Monitoramento]
+    MON --> AO[Alerta operacional]
+    AO --> INC[Incidente + runbook]
+    HF[Hotfix] -->|CI obrigatório, pula só a pré-release| PROD
+    HF -.->|PR de volta e issue pós-hotfix| M
+```
+
+---
+
+## Fases
+
+Legenda: **pronto** = em PR, validado; **rascunho** = escrito e desabilitado, não validado; **pendente** = não começou ou depende de decisão.
+
+### Fase 0: docs alinhadas à realidade (pronto)
+
+- Página [[Integração contínua|Integracao-continua]] reescrita para o pipeline real: jobs, Node 24 via `.nvmrc`, checks de processo, critério "PR rápido × noturna", ruleset com `CI ok`.
+- [[Banco de dados|Banco-de-dados]]: Repository Pattern como meta com migração gradual (18 services injetam `PrismaService`); staging descrito como preview e pré-release como previsto; RPO/RTO como decisão pendente; números de capacidade sem requisito removidos; link do relatório de carga corrigido; tabela "como a CI cumpre a 3.3".
+- [[Gestão de Processo|Gestão-de-Processo]] e Processos da equipe: CI e padrão de commit atuais.
+- PR: `docs(SCRUM-127)`, com a cópia em `docs/`.
+
+### Fase 1: CI vira portão (pronto, PR #116)
+
+- `testes` e `migrations` religados. O motivo do `if: false` (enum `ESTACAO_NAO_CADASTRADA`) já estava resolvido.
+- Testes unitários e funcionais do backend e do frontend rodam no PR. Os jobs mais longos levaram cerca de 2,5 min no runner, bem abaixo da meta.
+- Causas reais das falhas, corrigidas: funcionais rodando em paralelo num banco só (`--runInBand`), contagens da tabela de auditoria inteira, teste desatualizado em relação à UC11-R5, e testes unitários que dependiam do `.env` local.
+- Node 24 em todos os jobs, lido do `.nvmrc`.
+- Mensagens com o próximo passo: `CI ok`, Requisito vinculado, Revisão exigida e imutabilidade de migration.
+
+### Fase 2: main vermelha, visibilidade e métricas (pronto, PR #117)
+
+- `main-vermelha.yaml`: issue automática (label `main-vermelha`) quando o CI ou a suíte noturna falha na main; fecha sozinha no verde.
+- Tempo de cada job no resumo do run (`CI ok`).
+- Badges do CI e da suíte noturna no README.
+- `.github/scripts/metricas-ci.sh` (sugestão): duração, taxa de falha e idade dos PRs.
+
+### Fase 3b: suíte noturna e portão do candidato (pronto, PR #118)
+
+- `suite-noturna.yaml`: 02:00 de Brasília (`0 5 * * *` UTC) e manual, sempre na main, e não roda se o HEAD já passou. Reaproveita o `ci.yaml` via `workflow_call`.
+- Conteúdo: CI sem filtro; segurança completa (informativa); pilha real com Postgres/PostGIS, Mosquitto, API, ingestão, tratamento e front; Playwright sem API falsa; simulador MQTT; carga leve com limites em variáveis; restauração testada.
+- Verde: status `suite-noturna` no SHA e tag `candidato/AAAA-MM-DD`. Vermelha: issue.
+- `verificar-candidato.yaml`: falha se o SHA não tem o status verde. O deploy usa o SHA testado, não o HEAD.
+
+### Fase 3: mais etapas no pipeline (parcial)
+
+- **Segurança:** `npm audit --audit-level=high` e gitleaks rodam na suíte noturna, informativos. Na primeira execução local houve 12 achados high/critical no backend, 4 no front e 3 possíveis segredos no histórico (um JWT num `cookie.txt` antigo e dois exemplos no README do backend). **Viram bloqueantes quando os achados high/critical forem zerados**, e então também entram no PR.
+- **Empacotar:** job que gera `pacote-<sha>.tar.gz` (builds, `package-lock`, SHA-256) como artefato. É o pacote que a pré-release e a produção instalam. *Pendente.*
+- **Lint contra `PrismaService` em service novo**, com lista de exceções para os 18 atuais. *Pendente* até a decisão sobre o Repository Pattern.
+
+### Fase 3c: banco, da política para a trava (parcial)
+
+| Regra da política | Trava | Situação |
+|---|---|---|
+| 3.3: validate, migrations do zero, diff, seed, imutabilidade | job `migrations` | pronto (#116) |
+| 3.3: trigger `trg_avaliar_alertas_lote` e PostGIS | testes funcionais | parcial: falta spec dedicada (tarefa) |
+| 6.2: restauração testada | suíte noturna (`restauracao`) | pronto (#118), com dados de seed |
+| 7.2: double check de mudança crítica | link do registro no corpo do PR | pendente: workflow que exige o link quando o PR altera `prisma/migrations/**` |
+| 1.2: versões por ambiente | mesma imagem no compose e no CI; na VM, versões impressas no deploy | CI pronto; VM no rascunho da Fase 4 |
+| 3.8: janela de sprint | acordo do time, sem automação por data | documentado, com exceções |
+
+### Fase 4: pré-release e CD (rascunho, depende da VM)
+
+- `deploy-pre-release.yaml` (só `workflow_dispatch`): recebe o SHA → `verificar-candidato` → baixa o pacote → copia para `releases/<sha>` por SSH → `npm ci --omit=dev` → `prisma migrate deploy` → reinicia os serviços → troca o link `current` → `/saude`. Se algo falhar, volta o link anterior e o job falha. A configuração fica no Environment (`pre-release`, `producao`), nunca no pacote.
+- Depois do deploy: smoke na `/saude` e ponta a ponta leve.
+- O staging atual vira, no nome, **preview** (label do revisor, antes do merge). O `staging.yaml` órfão sai.
+- Migrations seguem expand/contract, porque o rollback de código não desfaz o banco.
+
+### Fase 5: release e hotfix (rascunho)
+
+- `release.yaml`: Environment `producao` com aprovação humana, liberado só se a pré-release do mesmo SHA passou; instala o mesmo pacote (só muda a configuração); `/saude` + rollback.
+- `hotfix.yaml` (`workflow_dispatch`): entradas obrigatórias `link_confluence` e `motivo`; o CI continua obrigatório e só a pré-release é pulada; grava quem, quando, commit e link no resumo; abre PR de volta para a main e uma issue de pós-hotfix (registro de incidente).
+- **Regra única de assinaturas:** hotfix: 1 dev assina; mudança crítica de banco: 2 devs (double check, política de banco 7.2).
+
+### Fase 6: monitoramento e incidentes (rascunho, docs)
+
+Ver [[Monitoramento e observabilidade|Monitoramento-e-observabilidade]]. "**Alerta operacional**" é o nome do aviso para os mantenedores, para não confundir com alerta e alarme do domínio.
+
+| Variável | Decisão (limite) | Ação |
+|---|---|---|
+| Estação sem publicar | pendente | alerta operacional por e-mail aos mantenedores |
+| Atraso ingestão → medida | pendente (P18/P19) | alerta operacional; abrir incidente se persistir |
+| Taxa de `leituras_erro` | pendente | alerta operacional |
+| Tempo do alarme (medida → alarme) | pendente | alerta operacional |
+| `/saude` da API, ingestão ou tratamento | fora do ar por N verificações | alerta operacional + runbook de reinício |
+| Broker fora | fora do ar por N verificações | alerta operacional + runbook do broker |
+
+O monitoramento não pode morar no servidor principal: se ele cai, o aviso cai junto. **Critério de aceite: o "teste da tomada".** Desligar um serviço e medir três tempos: até detectar, até alguém saber e até agir.
+
+---
+
+## Dependências
+
+```mermaid
+flowchart LR
+    F1[Fase 1<br/>CI portão] --> F2[Fase 2<br/>main vermelha]
+    F1 --> F3b[Fase 3b<br/>suíte noturna]
+    F2 --> F3b
+    F3b --> F4[Fase 4<br/>pré-release]
+    F3[Fase 3<br/>empacotar] --> F4
+    VM[(VM)] --> F4
+    F4 --> F5[Fase 5<br/>release/hotfix]
+    VM --> F6[Fase 6<br/>monitoramento]
+```
+
+## Decisões pendentes
+
+Nenhum destes valores é inventado aqui. Até a decisão, eles ficam como variável ou placeholder.
+
+| Decisão | Quem decide | Onde entra |
+|---|---|---|
+| Versão do Node (proposta: 24, já no `.nvmrc`) | time | `.nvmrc` |
+| Limites de carga e latência (P18/P19; hoje: p95 ≤ 2 s do plano de QA, com proposta de 10 s) | cliente + time | variáveis `CARGA_*` do repositório |
+| Quando a segurança vira bloqueante | time | `suite-noturna.yaml` e `ci.yaml` |
+| Destino da VM (pré-release e produção) | cliente/infra | Fase 4 |
+| Repository Pattern: regra ou meta gradual | time | política de banco 1.5, lint da Fase 3 |
+| RPO/RTO, frequência e retenção de backup, quem executa o backup | cliente | política de banco 6 |
+| Quem aprova a produção | time + PO | Environment `producao` |
+
+## Ações manuais (admin do repositório)
+
+1. **Ruleset da main:** exigir `CI ok`, `Estratégia de branch`, `Requisito vinculado` e `revisao/aprovada`. Os jobs novos entram pelo `needs` do `CI ok`, então não é preciso listá-los.
+2. **Variáveis** (Settings → Secrets and variables → Actions → Variables), opcionais: `CARGA_TAXAS`, `CARGA_ESTACOES`, `CARGA_DURACAO_S`, `CARGA_LIMITE_P95_MS`.
+3. **Tags:** se houver ruleset de tags, permitir que o `github-actions` crie `candidato/*`.
+4. **Environments** (quando houver VM): `pre-release` e `producao` (com revisores obrigatórios), com os segredos de SSH e as variáveis de cada ambiente.
+5. **Destinatários dos alertas operacionais** (Fase 6).
+6. **Jira:** cada tarefa precisa do link "Relates" para um Requisito, ou o check Requisito vinculado falha.
+
+---
+
+[[Início|Home]]
