@@ -72,37 +72,38 @@ Legenda: **pronto** = em PR, validado; **rascunho** = escrito e desabilitado, n�
 - Verde: status `suite-noturna` no SHA e tag `candidato/AAAA-MM-DD`. Vermelha: issue.
 - `verificar-candidato.yaml`: falha se o SHA não tem o status verde. O deploy usa o SHA testado, não o HEAD.
 
-### Fase 3: mais etapas no pipeline (parcial)
+### Fase 3: mais etapas no pipeline (parcial: PR #121)
 
 - **Segurança:** `npm audit --audit-level=high` e gitleaks rodam na suíte noturna, informativos. Na primeira execução local houve 12 achados high/critical no backend, 4 no front e 3 possíveis segredos no histórico (um JWT num `cookie.txt` antigo e dois exemplos no README do backend). **Viram bloqueantes quando os achados high/critical forem zerados**, e então também entram no PR.
-- **Empacotar:** job que gera `pacote-<sha>.tar.gz` (builds, `package-lock`, SHA-256) como artefato. É o pacote que a pré-release e a produção instalam. *Pendente.*
+- **Empacotar (pronto, PR #121):** o job `Empacotar` gera `pacote-<sha>.tar.gz` (builds, lockfiles, `prisma/`, `VERSAO`) e o SHA-256 como artefato, só em push na main e na suíte noturna. É o pacote que a pré-release e a produção instalam; foi testado instalando numa pasta limpa com `npm ci --omit=dev`. **Limite:** o Next.js grava `NEXT_PUBLIC_API_URL` no bundle. Se a pré-release e a produção tiverem URLs de API diferentes, o pacote do front difere entre elas (decisão pendente abaixo).
 - **Lint contra `PrismaService` em service novo**, com lista de exceções para os 18 atuais. *Pendente* até a decisão sobre o Repository Pattern.
 
-### Fase 3c: banco, da política para a trava (parcial)
+### Fase 3c: banco, da política para a trava (parcial: PRs #116, #118, #120)
 
 | Regra da política | Trava | Situação |
 |---|---|---|
 | 3.3: validate, migrations do zero, diff, seed, imutabilidade | job `migrations` | pronto (#116) |
 | 3.3: trigger `trg_avaliar_alertas_lote` e PostGIS | testes funcionais | parcial: falta spec dedicada (tarefa) |
 | 6.2: restauração testada | suíte noturna (`restauracao`) | pronto (#118), com dados de seed |
-| 7.2: double check de mudança crítica | link do registro no corpo do PR | pendente: workflow que exige o link quando o PR altera `prisma/migrations/**` |
-| 1.2: versões por ambiente | mesma imagem no compose e no CI; na VM, versões impressas no deploy | CI pronto; VM no rascunho da Fase 4 |
+| 7.2: double check de mudança crítica | check `Double check de banco`: exige o link do Confluence no corpo do PR que altera `prisma/migrations/**`; bloco "Banco de dados" no template | pronto (#120); o check não lê as assinaturas, quem confere é o revisor |
+| 1.2: versões por ambiente | mesma imagem no compose e no CI; na VM, o `deploy-vm.sh` imprime as versões de PostgreSQL, PostGIS e Prisma | CI pronto; VM no rascunho (#122) |
 | 3.8: janela de sprint | acordo do time, sem automação por data | documentado, com exceções |
 
-### Fase 4: pré-release e CD (rascunho, depende da VM)
+### Fase 4: pré-release e CD (rascunho, PR #122, depende da VM)
 
 - `deploy-pre-release.yaml` (só `workflow_dispatch`): recebe o SHA → `verificar-candidato` → baixa o pacote → copia para `releases/<sha>` por SSH → `npm ci --omit=dev` → `prisma migrate deploy` → reinicia os serviços → troca o link `current` → `/saude`. Se algo falhar, volta o link anterior e o job falha. A configuração fica no Environment (`pre-release`, `producao`), nunca no pacote.
 - Depois do deploy: smoke na `/saude` e ponta a ponta leve.
-- O staging atual vira, no nome, **preview** (label do revisor, antes do merge). O `staging.yaml` órfão sai.
+- Tudo travado por `vars.CD_HABILITADO`. O `deploy-vm.sh` foi testado num container (instala, migra, troca o `current` e volta a versão anterior quando a saúde falha); SSH, systemd e Environments reais não foram validados.
+- O staging atual é, no nome, **preview** (label do revisor, antes do merge). O `staging.yaml` órfão foi removido (#122).
 - Migrations seguem expand/contract, porque o rollback de código não desfaz o banco.
 
-### Fase 5: release e hotfix (rascunho)
+### Fase 5: release e hotfix (rascunho, PR #122)
 
 - `release.yaml`: Environment `producao` com aprovação humana, liberado só se a pré-release do mesmo SHA passou; instala o mesmo pacote (só muda a configuração); `/saude` + rollback.
 - `hotfix.yaml` (`workflow_dispatch`): entradas obrigatórias `link_confluence` e `motivo`; o CI continua obrigatório e só a pré-release é pulada; grava quem, quando, commit e link no resumo; abre PR de volta para a main e uma issue de pós-hotfix (registro de incidente).
 - **Regra única de assinaturas:** hotfix: 1 dev assina; mudança crítica de banco: 2 devs (double check, política de banco 7.2).
 
-### Fase 6: monitoramento e incidentes (rascunho, docs)
+### Fase 6: monitoramento e incidentes (docs; implementação depende da VM)
 
 Ver [[Monitoramento e observabilidade|Monitoramento-e-observabilidade]]. "**Alerta operacional**" é o nome do aviso para os mantenedores, para não confundir com alerta e alarme do domínio.
 
@@ -141,7 +142,8 @@ Nenhum destes valores é inventado aqui. Até a decisão, eles ficam como variá
 |---|---|---|
 | Versão do Node (proposta: 24, já no `.nvmrc`) | time | `.nvmrc` |
 | Limites de carga e latência (P18/P19; hoje: p95 ≤ 2 s do plano de QA, com proposta de 10 s) | cliente + time | variáveis `CARGA_*` do repositório |
-| Quando a segurança vira bloqueante | time | `suite-noturna.yaml` e `ci.yaml` |
+| Quando a segurança vira bloqueante (proposta: quando zerar high/critical) | time | `suite-noturna.yaml` e `ci.yaml` |
+| URL da API no front empacotado (mesma origem com proxy ou configuração em tempo de execução) | time | `empacotar.sh`, antes da Fase 4 |
 | Destino da VM (pré-release e produção) | cliente/infra | Fase 4 |
 | Repository Pattern: regra ou meta gradual | time | política de banco 1.5, lint da Fase 3 |
 | RPO/RTO, frequência e retenção de backup, quem executa o backup | cliente | política de banco 6 |
@@ -149,10 +151,10 @@ Nenhum destes valores é inventado aqui. Até a decisão, eles ficam como variá
 
 ## Ações manuais (admin do repositório)
 
-1. **Ruleset da main:** exigir `CI ok`, `Estratégia de branch`, `Requisito vinculado` e `revisao/aprovada`. Os jobs novos entram pelo `needs` do `CI ok`, então não é preciso listá-los.
+1. **Ruleset da main:** exigir `CI ok`, `Estratégia de branch`, `Requisito vinculado`, `revisao/aprovada` e `Double check de banco` (#120). Os jobs novos entram pelo `needs` do `CI ok`, então não é preciso listá-los.
 2. **Variáveis** (Settings → Secrets and variables → Actions → Variables), opcionais: `CARGA_TAXAS`, `CARGA_ESTACOES`, `CARGA_DURACAO_S`, `CARGA_LIMITE_P95_MS`.
 3. **Tags:** se houver ruleset de tags, permitir que o `github-actions` crie `candidato/*`.
-4. **Environments** (quando houver VM): `pre-release` e `producao` (com revisores obrigatórios), com os segredos de SSH e as variáveis de cada ambiente.
+4. **Environments** (quando houver VM): `pre-release` e `producao` (com revisores obrigatórios), com os segredos `VM_HOST`, `VM_USUARIO`, `VM_CHAVE_SSH` e a variável `URL_SAUDE`; na VM, `/opt/datapanic/shared/.env` e as units systemd `datapanic-*`; por último, a variável de repositório `CD_HABILITADO=true`. Variável `NEXT_PUBLIC_API_URL` para o build empacotado.
 5. **Destinatários dos alertas operacionais** (Fase 6).
 6. **Jira:** cada tarefa precisa do link "Relates" para um Requisito, ou o check Requisito vinculado falha.
 

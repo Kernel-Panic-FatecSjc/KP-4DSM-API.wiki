@@ -286,6 +286,7 @@ O gatilho por PR é o mais importante: é ele que bloqueia o merge de código qu
 | `migrations` | Banco e Migrations | Imutabilidade das migrations, `prisma validate`, migrations em banco vazio, `migrate diff --exit-code`, seed. |
 | `frontend` | Frontend (Next.js) | Lint, typecheck e build. |
 | `frontend-testes` | Testes (Next.js) | Vitest e Playwright (com a API interceptada no navegador). |
+| `pacote` | Empacotar | Só em push na main e na suíte noturna: `pacote-<sha>.tar.gz` + SHA-256 como artefato, o mesmo que a pré-release e a produção instalam. |
 | `ci-ok` | CI ok | O único check exigido na main. Falha se algum job falhou ou foi cancelado, diz qual e como reproduzir, e publica o tempo de cada job. |
 
 O `alteracoes` roda primeiro; os outros rodam em paralelo, em runners separados. Um job novo entra no portão só por estar no `needs` do `ci-ok`, sem mexer na ruleset.
@@ -357,6 +358,7 @@ Ficam fora do `ci.yaml` porque reagem a eventos que o pipeline não quer (ediç�
 | Estratégia de branch | `estrategia-branch.yaml` | destino `main`, branch `tipo/SCRUM-{ID}-descricao`, título e commits `tipo(SCRUM-{ID}): descrição`, mesmo ID na branch e no título |
 | Requisito vinculado | `rastreabilidade-requisito.yaml` | toda tarefa da branch e dos commits ligada a um Requisito no Jira; publica o mapa no PR e em cada commit |
 | `revisao/aprovada` | `revisao-exigida.yaml` | 1 aprovação de quem não é o autor, no commit atual; PR `docs` só de documentação dispensa |
+| Double check de banco | `double-check-banco.yaml` | PR que altera `prisma/migrations/**` tem o link do registro de aprovação no Confluence (política de banco 7.2) |
 | commitlint (local) | `.husky/commit-msg` + `.commitlintrc.cjs` | a mensagem no padrão antes do commit existir |
 
 Depois do merge: `concluir-tarefa.yaml` move a tarefa para Concluído no Jira e `requisitos-no-commit.yaml` copia o mapa de Requisitos para o commit da main.

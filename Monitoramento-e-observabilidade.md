@@ -167,6 +167,37 @@ O tracing deve começar pela operação que atravessa mais componentes: ingestã
 
 <!-- DEFINIR: frequência esperada das estações e atraso aceitável; contrato de dados e regras de validação; SLIs e SLOs; responsáveis e canais de alerta; retenção de métricas, logs e auditoria -->
 
+## Alerta operacional: variável → decisão → ação (Roadmap DevOps, Fase 6)
+
+> Plano: a implementação depende da VM. Os limites ficam em aberto até a decisão; nenhum número aqui é inventado.
+
+**Alerta operacional** é o aviso para os mantenedores de que a plataforma tem um problema. O nome é diferente de propósito: *alerta* e *alarme* são conceitos do domínio (regra sobre medidas e o disparo dela) e não podem se confundir com o aviso de operação.
+
+| Variável observada | Decisão (limite) | Ação |
+|---|---|---|
+| Estação sem publicar há X minutos | pendente (depende da frequência esperada das estações) | alerta operacional por e-mail aos mantenedores |
+| Atraso ingestão → medida (p95) | pendente (P18/P19; plano de QA: 2 s) | alerta operacional; incidente se persistir |
+| Taxa de `leituras_erro` sobre as leituras brutas | pendente | alerta operacional; investigar a estação ou a regra |
+| Tempo medida → alarme | pendente | alerta operacional |
+| `/saude` da API, da ingestão ou do tratamento | N verificações seguidas sem resposta (N pendente) | alerta operacional + runbook de reinício |
+| Broker MQTT fora | N verificações seguidas sem conexão | alerta operacional + runbook do broker |
+| Suíte noturna vermelha | já implementado: issue `main-vermelha` | corrigir ou reverter antes da próxima noite |
+
+**Regras:**
+
+- **O monitoramento não mora no servidor principal.** Se a VM cai, o monitor que estava nela cai junto e ninguém fica sabendo. Ele roda fora: outro host ou um serviço externo de verificação.
+- **Todo alerta operacional tem dono e runbook.** O runbook diz o primeiro comando a rodar, onde ficam os logs e quando escalar. Um alerta sem ação definida é ruído (ver "Alerta que não é acionável", acima).
+- **Incidente vira registro**: linha do tempo, causa, por que os testes não pegaram e a ação preventiva. O `hotfix.yaml` (#122, rascunho) já abre essa issue com o label `incidente`.
+- **Destinatários** dos e-mails: cadastrados pelo admin (pendente).
+
+**Critério de aceite: o "teste da tomada".** Com tudo no ar, derrubar de propósito um componente (o tratamento, o broker, a VM inteira) e medir três tempos:
+
+1. **Até detectar:** do desligamento até o monitor perceber.
+2. **Até alguém saber:** do monitor perceber até um mantenedor receber o aviso.
+3. **Até agir:** do aviso até o serviço voltar, seguindo o runbook.
+
+Se algum dos três não for medido, o monitoramento ainda não foi testado.
+
 ## O teste final
 
 A observabilidade está funcionando quando dá para responder, sem abrir o banco na mão: a API está no ar? A estação está enviando? A telemetria chegou, foi aceita e foi persistida? O dado é válido? O portal consegue consultá-lo? Um alarme foi gerado? E, quando algo falhou — **em qual etapa**?
