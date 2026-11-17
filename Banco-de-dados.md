@@ -1,5 +1,6 @@
 # Política de Banco de Dados — DATA PANIC
 
+
 ![Diagrama do modelo de dados do projeto](https://github.com/Kernel-Panic-FatecSjc/KP-4DSM-API/blob/main/docs/images/Modelo-de-dados.jpg)
 
 ## Objetivo
@@ -48,7 +49,7 @@ O fato de utilizarmos o Prisma não isenta o modelo de seguir as regras formais 
 
 ## Segurança, Ambientes e Dados Sensíveis
 
-### 4. Proteção de dados pessoais e sensíveis
+### 1. Proteção de dados pessoais e sensíveis
 
 Dados reais de Produção não devem ser copiados diretamente para ambientes locais ou de desenvolvimento.
 
@@ -82,7 +83,7 @@ Toda alteração estrutural deve ser registrada como uma Tarefa Técnica, vincul
 
 O processo segue as etapas abaixo.
 
-### 5. Janelas de Modificação de Banco na Sprint (Cronograma)
+### 1. Janelas de Modificação de Banco na Sprint (Cronograma)
 
 Alterações no banco de dados apresentam alto risco de quebra de integração. Portanto, as mudanças estruturais devem respeitar o ciclo da Sprint, que tem 3 semanas (15 dias úteis):
 
@@ -97,7 +98,7 @@ Alterações no banco de dados apresentam alto risco de quebra de integração. 
 
 Fora disso, PR de schema no fim da Sprint precisa da justificativa no PR e da assinatura de 2 desenvolvedores, a mesma regra de mudança crítica (20).
 
-### 6. Branch e rastreabilidade
+### 2. Branch e rastreabilidade
 
 1. Criar uma branch a partir da `main`, seguindo a nomenclatura `tipo/SCRUM-{ID}-descricao-curta` (ver [estratégia de branches](estrategiabranch.md)).
 2. Vincular a branch e o Pull Request ao requisito e à tarefa técnica no Jira.
@@ -105,7 +106,7 @@ Fora disso, PR de schema no fim da Sprint precisa da justificativa no PR e da as
 
 ## Banco de Dados e Ferramental
 
-### 7. Tecnologia adotada
+### 1. Tecnologia adotada
 
 * **Banco de dados:** PostgreSQL com a extensão PostGIS. O PostgreSQL foi escolhido por ser um sistema de gerenciamento de banco de dados relacional de código aberto e gratuito, sem custos de licenciamento, oferecendo confiabilidade, segurança, integridade dos dados e suporte a consultas complexas. Sua ampla adoção e documentação facilitam o desenvolvimento, a manutenção e a evolução do sistema.
 * **Extensão geográfica:** PostGIS, utilizada para armazenar, manipular e consultar dados geográficos, como coordenadas e posições geoespaciais. A extensão oferece recursos específicos para operações espaciais, permitindo maior precisão e eficiência no processamento das leituras geográficas do sistema.
@@ -114,7 +115,7 @@ Fora disso, PR de schema no fim da Sprint precisa da justificativa no PR e da as
 * **Ambiente local:** banco disponibilizado via Docker Compose, garantindo uma configuração padronizada e reproduzível entre os ambientes de desenvolvimento.
 * **Versionamento:** schema, migrations, scripts auxiliares e demais objetos SQL devem ser versionados no repositório do projeto, permitindo rastrear alterações, revisar modificações e reconstruir a estrutura do banco de forma consistente.
 
-### 8. Padronização dos ambientes
+### 2. Padronização dos ambientes
 
 As versões do PostgreSQL, PostGIS, Prisma e das dependências relevantes devem ser fixadas e documentadas para reduzir incompatibilidades entre os bancos de Desenvolvimento, Testes, Pré-release e Produção (12).
 
@@ -131,28 +132,28 @@ Atualizações dessas dependências devem ser tratadas como mudanças técnicas,
 
 **Versões adotadas:** desenvolvimento e testes usam a imagem `postgis/postgis:16-3.4` (PostgreSQL 16, PostGIS 3.4), com tag fixa, e a versão do Prisma é travada no `package-lock.json`. Na pré-release e na produção, o banco roda no servidor dedicado (29), sem Docker; a versão instalada de PostgreSQL e PostGIS é registrada por ambiente, e o deploy imprime as versões de PostgreSQL, PostGIS e Prisma antes do `migrate deploy`.
 
-### 9. Manutenção e integridade do banco
+### 3. Manutenção e integridade do banco
 
 As regras de manutenção estão nas seções específicas: migrations (Processo de Mudança de Schema), segurança e permissões (Segurança, Ambientes e Dados Sensíveis), backup e restauração (Backups, Restauração e Recuperação), monitoramento e desempenho (Monitoramento e Operação). Duas regras valem para todo o modelo:
 
 * **Integridade dos dados:** restrições, chaves estrangeiras e validações são usadas para evitar inconsistências e preservar os relacionamentos entre as entidades (ver também 3).
 * **Índices:** índices convencionais e espaciais (PostGIS) são definidos conforme os padrões de consulta; sua criação segue a janela da 5 e a medição da 17.
 
-### 10. Arquitetura e Desacoplamento do Banco de Dados
+### 4. Arquitetura e Desacoplamento do Banco de Dados
 
 O banco de dados é um detalhe de infraestrutura e não deve ditar a implementação das regras de negócio. O projeto não "promete" um banco PostgreSQL para as regras de negócio centrais.
 
 * **Repository Pattern (Portas e Adaptadores): meta com migração gradual.** A regra de negócio deve depender de uma interface (ex.: `IAlertasRepository`), e a implementação com Prisma fica na camada de infraestrutura. Isso permite testar a regra sem banco real e trocar a tecnologia depois.
 * **Regra de transição:** código novo não aumenta o acoplamento ao `PrismaService` sem justificativa no PR, e a migração dos services existentes para repositórios é feita por tarefa, um módulo por vez.
 
-### 11. Carga Inicial de Dados (Database Seeding)
+### 5. Carga Inicial de Dados (Database Seeding)
 
 O modelo de dados vazio (apenas as tabelas) não é suficiente para validar a aplicação ou disponibilizá-la para a equipe de infraestrutura. A aplicação exige uma massa de dados mínima para iniciar, realizar testes operacionais e homologar fluxos.
 
 * **Seed de Bootstrap:** A aplicação deve possuir um script automatizado (`db:seed`) que injete a carga mínima obrigatória para o sistema funcionar (usuários administradores, configurações padrão, domínios e parâmetros essenciais).
 * **Seed de Testes (Mock):** Deve existir uma carga de dados robusta gerada automaticamente para popular ambientes de desenvolvimento, validação das telas e, principalmente, para viabilizar os testes de carga e testes funcionais automatizados (E2E) no CI/CD.
 
-### 12. Isolamento dos ambientes
+### 6. Isolamento dos ambientes
 
 O projeto tem quatro bancos, com dados, credenciais e configurações independentes. **O banco do Docker de desenvolvimento não é o de produção**, e nenhum banco aponta para outro:
 
@@ -186,7 +187,7 @@ O princípio do menor privilégio deve ser aplicado a todos os acessos. Na pré-
 
 Desenvolvedores não recebem nenhuma dessas credenciais (32). O acesso administrativo e o acesso aos dumps devem ser restritos e auditáveis (com registro de acesso no armazenamento de backups).
 
-### 13. Alteração do schema e geração da migration
+### 7. Alteração do schema e geração da migration
 
 O desenvolvedor deve:
 
@@ -211,7 +212,7 @@ Mudanças incompatíveis devem ser realizadas de forma progressiva, evitando alt
 
 O padrão Expand/Contract é dividido em três fases.
 
-### 14. Expand
+### 1. Expand
 
 O novo formato é criado ao lado do antigo.
 
@@ -221,7 +222,7 @@ Quando necessário, a aplicação poderá escrever nos formatos antigo e novo du
 
 Antes de prosseguir, deve ser verificado que a nova estrutura é compatível com os consumidores existentes.
 
-### 15. Migrate
+### 2. Migrate
 
 Os dados são migrados para o novo formato, por meio de scripts ou migrations apropriadas.
 
@@ -231,7 +232,7 @@ A tarefa deve incluir verificações de consistência, contagem de registros ou 
 
 Em operações de grande volume, deve ser avaliado o uso de processamento em lotes para reduzir locks, transações longas e impacto sobre a aplicação.
 
-### 16. Contract
+### 3. Contract
 
 A estrutura antiga é removida somente após comprovação de que deixou de ser utilizada.
 
@@ -246,7 +247,7 @@ A fase Contract deve possuir uma tarefa técnica própria no Sprint Backlog, ide
 
 A remoção deve ocorrer em uma release posterior à implantação da fase Expand. O intervalo mínimo deve considerar o ciclo de release, os consumidores ativos e as evidências de que o formato antigo não é mais utilizado. A passagem de uma única release, isoladamente, não constitui evidência suficiente.
 
-### 17. Testes de carga e desempenho do banco
+### 4. Testes de carga e desempenho do banco
 
 Mudanças que possam alterar o volume de escrita ou leitura, o uso de índices, triggers, consultas, locks ou o tempo de processamento devem considerar testes de carga antes da aprovação. Os testes devem usar um banco isolado identificado para carga (por exemplo, `kernelpanic_carga`), nunca Desenvolvimento compartilhado, Staging ou Produção.
 
@@ -262,7 +263,7 @@ O teste deve descrever e registrar:
 
 Em alterações específicas de banco, como criação de índice ou modificação de consulta, também devem ser comparados planos e tempos de consultas representativas e custo de escrita, usando volume de dados que represente o cenário avaliado. A decisão de adotar ou não a mudança e os riscos operacionais devem constar na tarefa ou no Pull Request.
 
-### 18. Pipeline de CI
+### 5. Pipeline de CI
 
 A abertura ou atualização do Pull Request deve acionar a pipeline de Integração Contínua.
 
@@ -290,7 +291,7 @@ A validação de uma migration não se limita à execução bem-sucedida do SQL:
 
 O bloqueio do merge exige que os checks `CI ok` e `Double check de banco` estejam marcados como obrigatórios na ruleset da `main` ([estratégia de branches](estrategiabranch.md)).
 
-### 19. Code Review
+### 6. Code Review
 
 O revisor deve verificar:
 
@@ -308,7 +309,7 @@ Mudanças potencialmente destrutivas ou de alto impacto devem ter seus riscos ex
 
 PR que altera `prisma/migrations/**` precisa, além da aprovação do PR no GitHub, das **2 assinaturas** no registro de mudança do Confluence, de desenvolvedores que não são o autor (20). O revisor do PR pode ser um dos dois.
 
-### 20. Rastreabilidade, Aprovações e Relatórios de Incidente
+### 7. Rastreabilidade, Aprovações e Relatórios de Incidente
 
 Para garantir governança total sobre o que é executado no banco, cada mudança estrutural ou incidente de performance exige uma trilha de auditoria formal:
 
@@ -333,7 +334,7 @@ Para garantir governança total sobre o que é executado no banco, cada mudança
 
 * **Post-mortem de Incidentes:** Em caso de falhas em migrations, quedas de desempenho abaixo dos alvos de carga (17), locks ou regressões, é obrigatória a geração de um "Relatório de Incidente de Banco". O documento deve rastrear a origem do problema, mapear a alteração causadora, detalhar a correção aplicada e ser armazenado na base de conhecimento do projeto. Queda do banco detectada pelo monitoramento (35) também gera esse relatório, com o tempo até a detecção e o tempo até a recuperação.
 
-### 21. Pré-release (homologação) e preview de staging
+### 8. Pré-release (homologação) e preview de staging
 
 **Preview de staging:** o revisor coloca o label `staging` no PR, e o código integrado com a `main` vai para a branch `staging` (`publicar-staging.yaml`), sem deploy e sem banco próprio. O preview não bloqueia o merge.
 
@@ -355,7 +356,7 @@ A suíte noturna complementa essa validação toda noite: migrations do zero, se
 
 Para que uma tarefa seja aprovada no Code Review e possa ser mergeada, devem ser atendidos os critérios aplicáveis abaixo.
 
-### 22. Rastreabilidade e revisão
+### 1. Rastreabilidade e revisão
 
 * [ ] A branch (`tipo/SCRUM-{ID}-descricao-curta`) e o Pull Request (`tipo(SCRUM-{ID}): descrição`) seguem a [estratégia de branches](estrategiabranch.md) e estão vinculados ao Jira.
 * [ ] O registro de mudança no Confluence tem as 2 assinaturas de desenvolvedores que não são o autor, e o link está no PR (20).
@@ -366,7 +367,7 @@ Para que uma tarefa seja aprovada no Code Review e possa ser mergeada, devem ser
 * [ ] A versão PostgreSQL/PostGIS e do Prisma usada na validação está identificada.
 * [ ] Quando a mudança puder afetar desempenho, a evidência de teste de carga ou medição representativa foi registrada, incluindo limites da medição.
 
-### 23. Testes e compatibilidade
+### 2. Testes e compatibilidade
 
 * [ ] A validação do Prisma foi concluída com sucesso.
 * [ ] As migrations foram aplicadas em banco efêmero compatível com o ambiente de destino.
@@ -376,7 +377,7 @@ Para que uma tarefa seja aprovada no Code Review e possa ser mergeada, devem ser
 * [ ] A compatibilidade entre a aplicação e o schema foi verificada.
 * [ ] O merge está bloqueado caso alguma verificação obrigatória falhe.
 
-### 24. Segurança e recuperação
+### 3. Segurança e recuperação
 
 * [ ] Nenhum segredo foi incluído no código ou no repositório.
 * [ ] Nenhum dump, credencial de pré-release/produção ou dado real foi exposto a desenvolvedores (12 e 4).
@@ -385,14 +386,14 @@ Para que uma tarefa seja aprovada no Code Review e possa ser mergeada, devem ser
 * [ ] Mudanças que exigem Expand/Contract possuem as tarefas correspondentes.
 * [ ] A fase Contract possui evidências de que o formato antigo deixou de ser utilizado.
 
-### 25. Implantação e operação
+### 4. Implantação e operação
 
 * [ ] O plano de implantação e as verificações pós-deploy estão definidos para mudanças relevantes.
 * [ ] Na implantação, o dump pré-migration foi gerado e enviado ao armazenamento de backups antes do `migrate deploy` (27).
 * [ ] Os procedimentos de monitoramento e validação foram considerados, e objetos críticos novos entraram nas verificações da 35.
 * [ ] A documentação operacional foi atualizada quando necessário.
 
-### 26. Merge e release
+### 5. Merge e release
 
 Após o cumprimento da Definition of Done e o aceite exigido:
 
@@ -421,7 +422,7 @@ As credenciais utilizadas para a implantação devem ter apenas as permissões n
 
 A continuidade do serviço depende da existência de backups confiáveis e de procedimentos de recuperação testados.
 
-### 27. Política de backup
+### 1. Política de backup
 
 O ambiente de Produção deve possuir backups automatizados e monitorados.
 
@@ -457,7 +458,7 @@ A frequência, a retenção e o mecanismo de backup devem ser definidos consider
 
 **Monitoramento.** Falha no dump de release interrompe o deploy e notifica. A idade do último backup periódico é verificada regularmente; backup atrasado é alerta (35).
 
-### 28. Testes de restauração
+### 2. Testes de restauração
 
 Um backup só será considerado confiável quando houver evidência de que pode ser restaurado.
 
@@ -482,7 +483,7 @@ Os resultados devem ser registrados para auditoria e melhoria contínua.
 
 **Teste noturno de restauração.** Além do teste com o dump de release, a suíte noturna (`pilha-e2e.sh`, etapa `restauracao`) testa a restauração toda noite com dados de seed e sintéticos, nunca dados reais (4): `pg_dump` do banco semeado, `pg_restore` num banco efêmero e comparação de extensão PostGIS, triggers, constraints e contagem de linhas por tabela, com o tempo medido no resumo do run. Esse tempo é referência para o volume do seed, não o RTO de produção.
 
-### 29. Infraestrutura do banco: servidor externo dedicado
+### 3. Infraestrutura do banco: servidor externo dedicado
 
 Na pré-release e na produção, o banco roda em uma **máquina própria e externa, online e independente do estado das VPS** da aplicação.
 
@@ -493,7 +494,7 @@ Na pré-release e na produção, o banco roda em uma **máquina própria e exter
 * **Ponto único de falha:** sem banco, a aplicação não roda: a API responde 503 no `/saude`, a ingestão para de gravar e os alarmes deixam de ser gerados (2). Por isso o monitoramento com notificação (35) é obrigatório nesses ambientes.
 * **Latência:** como banco e aplicação ficam em máquinas diferentes, a latência entre a VPS e o banco deve ser registrada nos testes de carga (17).
 
-### 30. Validação pós-deploy
+### 4. Validação pós-deploy
 
 Após a implantação em Produção, devem ser verificados:
 
@@ -508,7 +509,7 @@ Após a implantação em Produção, devem ser verificados:
 
 Se houver falha, o time deve seguir o procedimento de recuperação definido para a mudança (31), sem presumir que o rollback da aplicação desfará as alterações já aplicadas ao banco. O rollback automático do `deploy-vm.sh` volta só o código.
 
-### 31. Falha em migrations e recuperação de Produção
+### 5. Falha em migrations e recuperação de Produção
 
 Em caso de falha durante uma migration:
 
@@ -526,7 +527,7 @@ Quando a restauração de backup for necessária, o ponto de recuperação padr�
 
 Não deve ser executado um rollback destrutivo automático como resposta genérica a qualquer falha.
 
-### 32. Papéis e Limites de Atuação
+### 6. Papéis e Limites de Atuação
 
 A integridade do banco de dados depende do controle estrito de quem possui autorização para alterar sua estrutura:
 
@@ -534,7 +535,7 @@ A integridade do banco de dados depende do controle estrito de quem possui autor
 * **Acesso dos desenvolvedores aos ambientes compartilhados:** desenvolvedores não recebem credenciais dos bancos de pré-release e produção nem acesso aos dumps e backups (seções 12 e 27). Migrations, dumps e restaurações nesses ambientes são executados pela pipeline, com identidades próprias.
 * **Pós-Entrega (Equipe de Infraestrutura/Cliente):** A equipe de infraestrutura ou do cliente **não deve** realizar alterações estruturais, rodar SQLs manuais (DDL) ou aplicar migrations por conta própria. O acesso concedido a eles é estritamente operacional: receber e tratar os alertas de monitoramento (35), acompanhar as rotinas automáticas de backup (27), executar o procedimento de restauração em incidente (31) e reiniciar serviços. O versionamento e a evolução do banco pós-entrega continuam seguindo o fluxo de código da Kernel Panic.
 
-### 33. Controle de acesso e auditoria
+### 7. Controle de acesso e auditoria
 
 As permissões de acesso devem ser revisadas periodicamente e revogadas quando deixarem de ser necessárias.
 
@@ -542,7 +543,7 @@ As operações críticas, alterações estruturais e atividades administrativas 
 
 As credenciais e os logs não devem expor senhas, tokens ou outros segredos.
 
-### 34. RPO e RTO
+### 8. RPO e RTO
 
 O projeto deve definir, com participação das áreas responsáveis pelo negócio:
 
@@ -555,7 +556,7 @@ Os backups são executados pela pipeline (dump de release) e por rotina automát
 
 Os valores de RPO, RTO e a frequência e retenção do backup periódico são definidos com o cliente e registrados nesta seção; nenhum valor é assumido sem essa definição. Os insumos são o tempo de restauração medido na 28 e o tempo que o datalogger aguenta guardar leituras sem o banco (35).
 
-### 35. Verificações regulares e notificação de falhas
+### 9. Verificações regulares e notificação de falhas
 
 O banco é uma dependência obrigatória: se ele cai, a aplicação não roda (29). Por isso, queda do banco é tratada como **incidente de severidade Crítica**: ela interrompe o disparo de alertas de emergência e a gravação de dados, falhas que o plano de QA (seção 6) classifica como Críticas. O banco precisa de verificações automáticas regulares e de um fluxo de notificação com responsável definido.
 
