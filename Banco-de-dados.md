@@ -1,6 +1,5 @@
 # Política de Banco de Dados — DATA PANIC
 
-> Cópia da página **Banco de dados** da wiki, que é a versão de referência. Ao mudar uma, mude a outra no mesmo dia.
 
 ![Diagrama do modelo de dados do projeto](https://github.com/Kernel-Panic-FatecSjc/KP-4DSM-API/blob/main/docs/images/Modelo-de-dados.jpg)
 
