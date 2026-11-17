@@ -683,63 +683,7 @@ journalctl -u <servico-postgresql> --since "30 min ago"
 df -h <diretorio-de-dados-do-postgresql>
 ```
 
-### A.7. Diagnóstico e manutenção (SQL)
-
-Consultas de leitura, em qualquer ambiente, com `psql`:
-
-```sql
--- Versões em uso (1.2)
-SELECT current_setting('server_version') AS postgresql, postgis_lib_version() AS postgis;
-
--- Conexões em relação ao limite (7.3)
-SELECT count(*) AS conexoes, current_setting('max_connections') AS limite FROM pg_stat_activity;
-
--- Sessões esperando lock (7.3)
-SELECT pid, now() - query_start AS duracao, state, left(query, 80) AS consulta
-FROM pg_stat_activity WHERE wait_event_type = 'Lock' ORDER BY duracao DESC;
-
--- Objetos críticos: trigger habilitada (tgenabled = 'O') e PostGIS instalado (2.2)
-SELECT tgname, tgenabled FROM pg_trigger WHERE tgname = 'trg_avaliar_alertas_lote';
-SELECT extversion FROM pg_extension WHERE extname = 'postgis';
-
--- Últimas migrations aplicadas (6.4: consultar, nunca alterar esta tabela)
-SELECT migration_name, finished_at, rolled_back_at
-FROM _prisma_migrations ORDER BY started_at DESC LIMIT 10;
-
--- Tamanho do banco e das maiores tabelas (7)
-SELECT pg_size_pretty(pg_database_size(current_database()));
-SELECT relname AS tabela, pg_size_pretty(pg_total_relation_size(relid)) AS tamanho
-FROM pg_statio_user_tables ORDER BY pg_total_relation_size(relid) DESC LIMIT 10;
-
--- Última limpeza e análise automática por tabela
-SELECT relname, last_autovacuum, last_autoanalyze, n_dead_tup
-FROM pg_stat_user_tables ORDER BY n_dead_tup DESC LIMIT 10;
-
--- Índices nunca usados (candidatos a revisão, 1.3)
-SELECT relname AS tabela, indexrelname AS indice, idx_scan
-FROM pg_stat_user_indexes WHERE idx_scan = 0 ORDER BY relname;
-```
-
-Manutenção que altera estatísticas, sem mudar estrutura nem dados (na pré-release e na produção, só com a identidade de administração):
-
-```sql
-VACUUM (ANALYZE) <tabela>;           -- recupera espaço e atualiza estatísticas de uma tabela
-ANALYZE <tabela>;                    -- só atualiza estatísticas
-```
-
-### A.8. Reinício de serviços
-
-Reiniciar a aplicação não altera o banco. Antes de reiniciar o PostgreSQL, confira os logs e o espaço em disco (A.6).
-
-```bash
-docker compose restart postgres                                          # local
-sudo systemctl restart datapanic-api datapanic-ingestao datapanic-tratamento   # VPS
-sudo systemctl restart <servico-postgresql>                              # servidor do banco
-```
-
-Depois de qualquer reinício, confirme o `/saude` (A.6).
-
-### A.9. Backup e restauração
+### A.7. Backup e restauração
 
 ```bash
 # backup do banco local
