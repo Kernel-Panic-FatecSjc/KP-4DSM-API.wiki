@@ -2,7 +2,7 @@
 
 Como o código verificado pela [[Integração contínua|Integracao-continua]] chega — ou vai chegar — a produção: pipeline, ambientes, separação entre deploy e release, segurança e gestão de segredos.
 
-> **Estado atual (SCRUM-29):** CI no PR, suíte noturna e CD completo: o candidato da noturna vai sozinho para a branch e o ambiente `pre-release`, que abre o PR `pre-release → release`; o merge aprovado desse PR leva o mesmo pacote para a produção. Tudo travado por `CD_HABILITADO` até o servidor da prefeitura existir. Servidor, custo e passo a passo do pipeline: [[Infraestrutura e Deploy|Infraestrutura-e-Deploy]]. Fases: [[Roadmap DevOps|Roadmap-DevOps]].
+> **Estado atual (SCRUM-29):** CI no PR, suíte noturna e CD completo: o candidato da noturna vai sozinho para a branch e o ambiente `pre-release`, que abre o PR `pre-release → release`; o merge aprovado desse PR leva o mesmo pacote para a produção. A pré-release é uma VM nossa com Windows Server 2025, igual ao servidor da prefeitura; o deploy roda pelo runner do GitHub dentro do servidor. Tudo travado por `CD_HABILITADO` até a VM existir. Servidor, custo e passo a passo do pipeline: [[Infraestrutura e Deploy|Infraestrutura-e-Deploy]]. Fases: [[Roadmap DevOps|Roadmap-DevOps]].
 
 ## Pipeline
 
@@ -80,7 +80,7 @@ Mudança que altera dado ou contrato externo merece atenção maior: são as que
 |---|---|---|
 | Local | Desenvolvimento e teste individual | Cada dev na própria máquina |
 | Preview (`staging`) | Revisor testa o PR integrado com a main, sem deploy | Revisor |
-| Pré-release | Clone da produção: recebe só candidato da suíte noturna e ensaia as migrations | Time, PO e quem aprova a release |
+| Pré-release | VM nossa, clone da produção (Windows Server 2025): recebe só candidato da suíte noturna e ensaia instalação e migrations | Time, PO e quem aprova a release |
 | Produção | Ambiente real, atualizado pelo merge aprovado do PR `pre-release → release` | Todo mundo depende de ele estar saudável |
 
 Todo commit que passa no pipeline é candidato, mas a produção tem um **gate manual deliberado**: publicar durante um evento climático ativo é risco operacional real. Por isso a promoção até a pré-release é automática e o último passo depende de aprovação humana (exceção documentada, como pede a seção "Deploy e release são coisas diferentes").

@@ -27,10 +27,10 @@ flowchart TD
     M --> N["Suíte noturna<br/>ponta a ponta · carga · segurança completa · restauração"]
     N -->|vermelha| MV
     N -->|verde| C["Status suite-noturna no SHA<br/>tag candidato/AAAA-MM-DD"]
-    C --> PRE["Branch e ambiente pre-release<br/>mesmo pacote · migrate deploy · /saude<br/>rollback automático"]
+    C --> PRE["Pré-release: VM nossa, Windows Server 2025<br/>runner · mesmo pacote · migrate deploy · /saude<br/>rollback automático"]
     PRE --> PRR[PR automático pre-release → release]
     PRR --> AP{Gate manual<br/>aprovação + merge}
-    AP --> PROD["Produção<br/>mesmo pacote, só muda a configuração<br/>tag versao/AAAA-MM-DD"]
+    AP --> PROD["Produção: servidor da prefeitura<br/>mesmo pacote e deploy.ps1 (runner ou TI)<br/>tag versao/AAAA-MM-DD"]
     PROD --> MON[Monitoramento]
     MON --> AO[Alerta operacional]
     AO --> INC[Incidente + runbook]
@@ -88,23 +88,23 @@ Legenda: **pronto** = em PR, validado; **rascunho** = escrito e desabilitado, n�
 | 3.3: trigger `trg_avaliar_alertas_lote` e PostGIS | testes funcionais | parcial: falta spec dedicada (tarefa) |
 | 6.2: restauração testada | suíte noturna (`restauracao`) | pronto (#116), com dados de seed |
 | 7.2: double check de mudança crítica | check `Double check de banco`: exige o link do Confluence no corpo do PR que altera `prisma/migrations/**`; bloco "Banco de dados" no template | pronto (#116); o check não lê as assinaturas, quem confere é o revisor |
-| 1.2: versões por ambiente | mesma imagem no compose e no CI; na VM, o `deploy-vm.sh` imprime as versões de PostgreSQL, PostGIS e Prisma | CI pronto; VM no rascunho (#116) |
+| 1.2: versões por ambiente | mesma imagem no compose e no CI; no servidor, o `deploy.ps1` imprime as versões do Node e do Prisma | CI pronto; servidor no SCRUM-29 (falta imprimir PostgreSQL e PostGIS) |
 | 3.8: janela de sprint | acordo do time, sem automação por data | documentado, com exceções |
 
-### Fase 4: pré-release e CD (pronto no repositório, SCRUM-29; falta o servidor)
+### Fase 4: pré-release e CD (pronto no repositório, SCRUM-29; falta a VM)
 
-- **Promoção automática** (`deploy-pre-release.yaml`): o fim da suíte noturna verde dispara a promoção. Ela confere o candidato, avança a branch `pre-release` (só fast-forward), instala o pacote no ambiente pre-release e abre ou atualiza o PR `pre-release → release`. Também roda à mão para reprocessar um candidato.
-- `deploy-vm.yaml` **configurável pelo Environment**: host, porta, `known_hosts` fixo, pasta, units e URLs de saúde, com padrão e mensagem do que falta. Busca o pacote pelo nome do artefato (a suíte que pula não gera pacote).
-- `deploy-vm.sh`: migrate com o Prisma do lockfile, troca do `current`, `/saude`, rollback automático, `--rollback` manual e `deploys.log`.
-- **Servidor:** `infra/servidor/` (`.env` de exemplo, units systemd, site Caddy, `preparar-servidor.sh`). Manual de instalação, seção 7.
+- **Windows Server 2025** nos dois ambientes (a prefeitura não usa Linux). A **pré-release é uma VM nossa**, igual à produção, para ensaiar cada versão antes da prefeitura.
+- **Promoção automática** (`deploy-pre-release.yaml`): o fim da suíte noturna verde dispara a promoção. Ela confere o candidato, avança a branch `pre-release` (só fast-forward), instala na VM e abre ou atualiza o PR `pre-release → release`.
+- **Deploy pelo runner do GitHub no servidor** (rótulo `datapanic-<ambiente>`): só conexões de saída, sem SSH nem porta aberta. `deploy-vm.yaml` confere o pedido no GitHub e manda o runner rodar o `infra/servidor/deploy.ps1`, que vai dentro do pacote: SHA-256, junction `current`, migrate com o Prisma do lockfile, restart, `/saude`, rollback automático, `-Rollback` manual e `deploys.log`.
+- **Servidor:** `infra/servidor/preparar-servidor.ps1` (serviços do Windows via WinSW conferido por SHA-256, permissões mínimas para o runner, Caddy, firewall) e o `.env` de exemplo. Manual de instalação, seção 7.
 - **URL da API decidida:** `/api` relativa na mesma origem, com o Caddy como proxy; o mesmo pacote serve os dois ambientes. O websocket de alarmes usa o prefixo no `path`.
-- Validado: o rollback do `deploy-vm.sh` com stubs (volta, recusa versão não instalada, espera a saúde). **Não validado:** SSH, systemd, Caddy e Environments reais, por falta do servidor.
+- **Validado:** `testar-instalacao-windows.yaml` ensaia num `windows-2025` do GitHub a preparação, deploy A, deploy B, deploy C quebrado (volta sozinho para B), rollback manual para A, Caddy roteando `/api` e o `deploys.log`. O ensaio pegou um bug real: o PowerShell 5.1 lia os `.ps1` sem BOM como ANSI. **Falta:** o ensaio com o pacote real, PostgreSQL e o runner na VM.
 
 ### Fase 5: release e hotfix (pronto no repositório, SCRUM-29)
 
-- `release.yaml`: dispara no merge do PR `pre-release → release`. O **gate manual é o PR**: a ruleset exige aprovação, o status `pre-release` e merge commit. Instala o segundo pai do merge (o SHA testado), com `/saude` e rollback, e publica a tag `versao/AAAA-MM-DD` com o changelog. O disparo manual só repete um SHA que já está na release.
-- `rollback.yaml`: rollback manual por ambiente, que abre issue de incidente.
-- `hotfix.yaml`: como antes, com o gate humano no Environment `aprovacao-hotfix` (o hotfix não tem o PR de release).
+- `release.yaml`: dispara no merge do PR `pre-release → release`. O **gate manual é o PR**: a ruleset exige aprovação, o status `pre-release` e merge commit. Publica a tag `versao/AAAA-MM-DD` com o changelog e anexa o pacote, o `.sha256` e o `deploy.ps1`. Produção **automática** com runner na prefeitura (`PRODUCAO_AUTOMATICA`), ou **manual** pela TI com esses anexos.
+- `rollback.yaml`: rollback manual por ambiente pelo runner, que abre issue de incidente. No modo manual: `C:\datapanic\bin\deploy.ps1 -Rollback`.
+- `hotfix.yaml`: gate humano no Environment `aprovacao-hotfix` (o hotfix não tem o PR de release).
 - **Regra única de assinaturas:** hotfix: 1 dev assina; mudança crítica de banco: 2 devs (double check, política de banco 7.2).
 
 ### Fase 6: monitoramento e incidentes (docs; implementação depende da VM)
@@ -159,7 +159,7 @@ Nenhum destes valores é inventado aqui. Até a decisão, eles ficam como variá
 1. **Ruleset da main:** exigir `CI ok`, `Estratégia de branch`, `Requisito vinculado`, `revisao/aprovada` e `Double check de banco` (#116). Os jobs novos entram pelo `needs` do `CI ok`, então não é preciso listá-los.
 2. **Variáveis** (Settings → Secrets and variables → Actions → Variables), opcionais: `CARGA_TAXAS`, `CARGA_ESTACOES`, `CARGA_DURACAO_S`, `CARGA_LIMITE_P95_MS`.
 3. **Tags:** se houver ruleset de tags, permitir que o `github-actions` crie `candidato/*`.
-4. **CD (quando houver servidor)**, no manual de instalação, seção 7.4: Environments `pre-release` e `producao` (segredos `SERVIDOR_*` e variável `URL_SAUDE`, valores impressos pelo `preparar-servidor.sh`), Environment `aprovacao-hotfix` com revisores, branches `pre-release` e `release` com rulesets (release: 1 aprovação, status `pre-release`, só merge commit), "Allow GitHub Actions to create and approve pull requests" e, por último, `CD_HABILITADO=true`.
+4. **CD** (manual de instalação, seção 7.4). **Feito em 2026-11-17:** Environments `pre-release`, `producao` e `aprovacao-hotfix` (revisores), rulesets da `pre-release` e da `release`, aprovação obrigatória de workflow de fork. **Falta:** liberar "Allow GitHub Actions to create and approve pull requests" na organização e no repositório; registrar o runner na VM; preencher `URL_SAUDE`; por último `CD_HABILITADO=true`.
 5. **Destinatários dos alertas operacionais** (Fase 6).
 6. **Jira:** cada tarefa precisa do link "Relates" para um Requisito, ou o check Requisito vinculado falha.
 
