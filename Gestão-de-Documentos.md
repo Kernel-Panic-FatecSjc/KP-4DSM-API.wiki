@@ -86,7 +86,23 @@ Para cada necessidade, a equipe deve:
     impacto no desenvolvimento e necessidade de manutenção.
 4.  Definir critérios de aceitação verificáveis.
 
-### 3.3. Definição de responsabilidade e público-alvo
+### 3.3. Documentação como critério de conclusão
+
+A atualização da documentação é parte dos critérios de conclusão das atividades do projeto (Definition of Done).
+
+Antes de considerar uma atividade concluída, deve-se verificar:
+
+- Se a atividade gerou necessidade de criação ou atualização de algum documento.
+- Se o responsável pela atividade realizou a atualização necessária.
+- Se as informações documentadas correspondem ao que foi efetivamente implementado.
+- Se os documentos afetados foram identificados no inventário.
+- Se a documentação passou pela revisão exigida para sua classificação.
+
+Quando uma atividade não gerar necessidade de documentação, isso não significa que um documento deva ser criado artificialmente. A necessidade deve ser avaliada conforme o impacto da alteração no sistema e nos processos.
+
+A conclusão de uma atividade com documentação obrigatória pendente deve ser impedida até que a pendência seja resolvida ou formalmente justificada e registrada.
+
+### 3.4. Definição de responsabilidade e público-alvo
 
 Cada documento deve ter, no mínimo:
 
@@ -101,7 +117,7 @@ Cada documento deve ter, no mínimo:
 O responsável pela documentação não precisa ser necessariamente o único
 autor, mas deve garantir que o conteúdo permaneça correto e atualizado.
 
-### 3.4. Criação e atualização
+### 3.5. Criação e atualização
 
 Ao criar ou alterar um documento, a equipe deve:
 
@@ -130,7 +146,7 @@ publicação. A revisão de documentos internos deve ser realizada conforme
 o risco, a complexidade e a necessidade da equipe; documentos críticos
 também devem passar por revisão.
 
-### 3.5. Revisão, aprovação e publicação
+### 3.6. Revisão, aprovação e publicação
 
 Antes da publicação, verificar se:
 
@@ -148,7 +164,7 @@ e publicado no local oficial correspondente. Rascunhos podem ser
 elaborados no Google Docs, mas a versão oficial deve ficar no local
 definido no inventário.
 
-### 3.6. Manutenção e melhoria contínua
+### 3.7. Manutenção e melhoria contínua
 
 A documentação deve ser reavaliada quando houver mudanças que afetem seu
 conteúdo, por exemplo:
