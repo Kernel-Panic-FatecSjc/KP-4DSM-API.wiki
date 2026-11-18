@@ -159,7 +159,7 @@ Nenhum destes valores é inventado aqui. Até a decisão, eles ficam como variá
 1. **Ruleset da main:** exigir `CI ok`, `Estratégia de branch`, `Requisito vinculado`, `revisao/aprovada` e `Double check de banco` (#116). Os jobs novos entram pelo `needs` do `CI ok`, então não é preciso listá-los.
 2. **Variáveis** (Settings → Secrets and variables → Actions → Variables), opcionais: `CARGA_TAXAS`, `CARGA_ESTACOES`, `CARGA_DURACAO_S`, `CARGA_LIMITE_P95_MS`.
 3. **Tags:** se houver ruleset de tags, permitir que o `github-actions` crie `candidato/*`.
-4. **CD** (manual de instalação, seção 7.4). **Feito em 2026-11-17:** Environments `pre-release`, `producao` e `aprovacao-hotfix` (revisores), rulesets da `pre-release` e da `release`, aprovação obrigatória de workflow de fork. **Falta:** liberar "Allow GitHub Actions to create and approve pull requests" na organização e no repositório; registrar o runner na VM; preencher `URL_SAUDE`; por último `CD_HABILITADO=true`.
+4. **CD** (manual de instalação, seção 7.4). **Feito em 2026-11-17:** Environments `pre-release`, `producao` e `aprovacao-hotfix` (revisores), rulesets da `pre-release` e da `release`, aprovação obrigatória de workflow de fork. "Allow GitHub Actions to create and approve pull requests" na organização e no repositório. **Falta:** registrar o runner na VM; preencher `URL_SAUDE`; por último `CD_HABILITADO=true`.
 5. **Destinatários dos alertas operacionais** (Fase 6).
 6. **Jira:** cada tarefa precisa do link "Relates" para um Requisito, ou o check Requisito vinculado falha.
 
