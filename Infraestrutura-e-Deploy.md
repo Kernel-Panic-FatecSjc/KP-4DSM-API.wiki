@@ -23,57 +23,56 @@ Onde o DATA PANIC roda, quanto custa por mês e como cada versão chega à produ
 
 > **Cenário hipotético**, montado para dimensionar e calcular o custo. Confirmar com a TI da prefeitura.
 
-Prefeituras de porte médio costumam ter **um servidor físico de entrada** na sala de TI, com Hyper-V, que hospeda vários sistemas em VMs. O DATA PANIC ganha **uma VM** nesse servidor.
+**Produção: servidor físico da prefeitura, dedicado ao DATA PANIC**
 
-**Servidor físico (host, já existe na prefeitura)**
+A prefeitura compra (ou separa) um servidor torre de entrada só para o sistema. O Windows Server roda direto na máquina, sem Hyper-V: com 8 GB não sobra memória para a camada de virtualização.
 
 | Item | Configuração |
 |---|---|
 | Modelo | servidor torre de entrada (classe Dell PowerEdge T150 / HPE ProLiant ML30) |
-| Processador | Intel Xeon E-2314, 4 núcleos / 4 threads, 2,8 GHz |
-| Memória | 16 GB DDR4 ECC |
+| Processador | Intel Xeon E-2314, **4 núcleos físicos** / 4 threads, 2,8 GHz |
+| Memória | **8 GB** DDR4 ECC (1 pente; a placa aceita até 128 GB) |
 | Disco | 2× SSD SATA de 480 GB em RAID 1 |
 | Fonte | 1× 300 W |
-| Sistema | Windows Server 2025 Standard com Hyper-V (a licença Standard cobre 2 VMs) |
-| Proteção | nobreak de 1,5 kVA, compartilhado com o rack |
+| Sistema | Windows Server 2025 Standard, instalado direto no hardware |
+| Rede | IP fixo na rede interna; 443/80 e MQTT publicados pelo firewall da prefeitura; link de 200 Mbit/s compartilhado |
+| Proteção | nobreak de 1,5 kVA |
 
-**VM do DATA PANIC**
+**Pré-release: VM nossa, do mesmo tamanho**
 
 | Item | Configuração |
 |---|---|
-| vCPU | **4** |
-| RAM | **6 GB** (fixa, sem memória dinâmica: o PostgreSQL não lida bem com memória que encolhe) |
-| Disco | **120 GB** (VHDX no RAID 1) |
-| Rede | 1 placa virtual, IP fixo na rede interna; 443/80 e MQTT publicados pelo firewall da prefeitura |
-| Link de internet | 200 Mbit/s compartilhado com a prefeitura |
+| vCPU | **4** (processadores virtuais: o hypervisor reparte os núcleos físicos do host entre as VMs) |
+| RAM | **8 GB** fixos |
+| Disco | 120 GB |
 | Sistema | Windows Server 2025 Standard |
 
-A VM de pré-release (nossa) usa **a mesma configuração**: 4 vCPU, 6 GB, 120 GB. Um problema de memória ou de disco aparece no ensaio antes de aparecer na prefeitura.
+Mesmo número de processadores e mesma memória da produção: um problema de memória ou de desempenho aparece no ensaio antes de aparecer na prefeitura.
 
-**Como os 6 GB se dividem (estimativa)**
+**Como os 8 GB se dividem (estimativa, produção)**
 
 | Processo | RAM |
 |---|---:|
-| Windows Server 2025 (sem interface gráfica extra, Defender ativo) | 2,0 GB |
-| PostgreSQL 16 + PostGIS (`shared_buffers` 1 GB + conexões) | 1,5 GB |
+| Windows Server 2025 (Defender ativo) | 2,0 GB |
+| PostgreSQL 16 + PostGIS (`shared_buffers` 1,5 GB + conexões) | 2,0 GB |
 | API (NestJS) | 0,5 GB |
 | Front (Next.js) | 0,4 GB |
 | Ingestão + tratamento | 0,3 GB |
-| Caddy + Mosquitto + runner do GitHub | 0,2 GB |
-| **Total** | **4,9 GB** |
-| **Folga** | **~1,1 GB** |
+| Caddy + Mosquitto (+ runner do GitHub, se houver) | 0,2 GB |
+| **Total** | **5,4 GB** |
+| **Folga** | **~2,6 GB** |
 
 **O que essa máquina aguenta**
 
-- **Estações: sobra.** 30 pacotes a cada 5 minutos usam menos de 1% da CPU. O teste de carga validou 1.000 mensagens/s em hardware de desenvolvimento.
-- **Dados: sobra.** Com ~10 GB por ano, os 120 GB duram anos (ver [Armazenamento](#armazenamento-de-dados)).
-- **Usuários: não chega a 100 mil.** Nessa VM, a estimativa é de **alguns milhares de usuários simultâneos** (a medir no teste de carga P18/P19). Os limites aparecem nesta ordem:
+- **Estações: sobra.** 30 pacotes a cada 5 minutos usam menos de 1% da CPU. O teste de carga validou 1.000 mensagens/s.
+- **Dados: sobra.** Com ~10 GB por ano, os 480 GB duram décadas (ver [Armazenamento](#armazenamento-de-dados)).
+- **Usuários: não chega a 100 mil.** A estimativa é de **alguns milhares de usuários simultâneos** (a medir no teste de carga P18/P19). Os limites aparecem nesta ordem:
   1. o link de 200 Mbit/s, já perto de 15 a 20 mil usuários ativos;
   2. a RAM, com o websocket de alarmes aberto por usuário;
   3. a CPU, com uma só instância da API.
 
   Para chegar a 100 mil simultâneos são necessários três ajustes:
-  1. **aumentar a VM** para 8 vCPU e 16 a 32 GB (no Hyper-V é só mudar a configuração e reiniciar; o host precisa ganhar memória);
+  1. **ampliar o servidor** para 32 GB (mais pentes, na mesma placa) e um processador de 6 a 8 núcleos (ex.: Xeon E-2336, 6 núcleos / 12 threads), rodando mais de uma instância da API;
   2. **cache dos estáticos e da leitura pública** fora do link da prefeitura (ver [Usuários](#usuários-o-dimensionamento-é-decidido-aqui));
   3. **link de ≥ 1 Gbit/s**.
 
@@ -171,10 +170,10 @@ Sem nuvem, o custo recorrente é a energia dos equipamentos. Hardware, link de i
 
 | Equipamento | Configuração sugerida | Média | Pico |
 |---|---|---:|---:|
-| Servidor (host inteiro, ver [Máquina de referência](#máquina-de-referência-cenário)) | Xeon E-2314, 16 GB, 2× SSD em RAID 1, fonte de 300 W | 70 W | 130 W |
+| Servidor de produção (ver [Máquina de referência](#máquina-de-referência-cenário)) | Xeon E-2314, 8 GB, 2× SSD em RAID 1, fonte de 300 W | 65 W | 125 W |
 | Monitoramento | mini PC ou Raspberry Pi, separado do servidor | 10 W | 15 W |
 | Rede (switch/roteador dedicado) | | 20 W | 20 W |
-| **Subtotal** | | **100 W** | **165 W** |
+| **Subtotal** | | **95 W** | **160 W** |
 | Nobreak (perdas de ~10%) | | ×1,1 | ×1,1 |
 | Refrigeração da sala (PUE ~1,6 com ar dedicado; 1,0 se a sala já existe e é compartilhada) | | ×1,6 | ×1,6 |
 
@@ -182,13 +181,13 @@ Sem nuvem, o custo recorrente é a energia dos equipamentos. Hardware, link de i
 
 | Cenário | Potência total | kWh/mês | Tarifa R$ 0,80 | R$ 1,00 | R$ 1,20 |
 |---|---:|---:|---:|---:|---:|
-| Sala já refrigerada (sem ar dedicado) | 110 W | 79 | R$ 63 | R$ 79 | R$ 95 |
-| **Base: ar dedicado** | 176 W | 127 | R$ 102 | **R$ 127** | R$ 152 |
-| Pico sustentado (CPU no máximo o mês todo) | 290 W | 209 | R$ 167 | R$ 209 | R$ 251 |
+| Sala já refrigerada (sem ar dedicado) | 105 W | 75 | R$ 60 | R$ 75 | R$ 90 |
+| **Base: ar dedicado** | 167 W | 120 | R$ 96 | **R$ 120** | R$ 144 |
+| Pico sustentado (CPU no máximo o mês todo) | 282 W | 203 | R$ 162 | R$ 203 | R$ 243 |
 
 **Tarifa: a confirmar.** São José dos Campos é atendida pela EDP São Paulo, e a prefeitura se enquadra no subgrupo **B3 (poder público)**. O valor com tributos vem da fatura da prefeitura ou da tabela da Resolução Homologatória ANEEL nº 3.611/2026 (reajuste vigente desde 23/10/2026). Os valores R$ 0,80 a R$ 1,20/kWh da tabela são uma faixa de referência e **não** a tarifa oficial. Troque pela tarifa real e refaça a conta pela fórmula.
 
-Ordem de grandeza: **R$ 80 a R$ 150 por mês** no uso normal. A conta cobre o host inteiro: se ele também roda outros sistemas da prefeitura, a parte do DATA PANIC é menor. Com a máquina maior que os 100 mil usuários pedem (8 vCPU, 32 GB e um host mais forte), a ordem de grandeza sobe para R$ 250 a R$ 400 por mês. A VM de pré-release é nossa e não entra nesta conta, e a licença do Windows Server já é da prefeitura (não é custo mensal). Para comparação, o requisito equivalente de outra equipe em nuvem teve teto de R$ 1.000/mês.
+Ordem de grandeza: **R$ 75 a R$ 145 por mês** no uso normal. Com o servidor ampliado que os 100 mil usuários pedem (6 a 8 núcleos, 32 GB), sobe para R$ 250 a R$ 400 por mês. A VM de pré-release é nossa e não entra nesta conta, e a licença do Windows Server já é da prefeitura (não é custo mensal). Para comparação, o requisito equivalente de outra equipe em nuvem teve teto de R$ 1.000/mês.
 
 ---
 
