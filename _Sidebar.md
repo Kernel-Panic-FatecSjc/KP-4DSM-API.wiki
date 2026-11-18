@@ -26,6 +26,7 @@
 - [[Roadmap DevOps|Roadmap-DevOps]]
 - [[Entrega contínua e deploy|Entrega-continua-e-deploy]]
 - [[Infraestrutura e Deploy|Infraestrutura-e-Deploy]]
+  - [[Pré-release|Infraestrutura-e-Deploy#pré-release]]
 - [[Estratégia de Branch|Estratégia-de-Branch]]
 - [[Padrão de Commit|Padrão-de-Commit]]
 - [[Monitoramento e observabilidade|Monitoramento-e-observabilidade]]

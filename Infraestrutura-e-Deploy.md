@@ -35,6 +35,23 @@ Pré-release e produção recebem o **mesmo pacote** (`pacote-<sha>.tar.gz`) e o
 - **Estações:** 30 estações enviando a cada **5 minutos**.
 - **Usuários:** no máximo **100.000 usuários simultâneos**.
 
+### O que as estações fazem a cada 5 minutos
+
+Cada estação meteorológica mede o ambiente (temperatura, umidade, chuva etc.) e, **a cada 5 minutos**, publica **um pacote** com as leituras daquele momento no broker MQTT, no tópico `estacoes/{vid}/telemetria` (formato em `docs/mqtt-topico-payload.md`):
+
+```json
+{ "unixtime": 1792869809, "leituras": { "temperatura": 24.3, "umidade": 61.2, "chuvaMm": 0.4 } }
+```
+
+O caminho de cada pacote dentro do servidor:
+
+1. **Broker (Mosquitto):** confere o usuário e a senha da estação e se ela publica só no próprio tópico.
+2. **Ingestão:** confere o formato e grava o pacote como chegou em `leituras_brutas`.
+3. **Tratamento:** separa as leituras, confere as faixas físicas de cada sensor e grava uma linha em `medidas` por leitura válida (as inválidas vão para `leituras_erro`).
+4. **Trigger de alertas:** se uma medida passa do limiar de um alerta ativo, cria o **alarme**, e a API avisa os usuários conectados pelo websocket.
+
+"5 minutos" é o **intervalo de envio** (requisito RNF20.2): é a resolução dos dados. Uma chuva forte aparece no sistema em no máximo 5 minutos, mais alguns segundos de processamento. Por isso a ingestão quase não pesa: são 30 pacotes a cada 300 s, um a cada 10 s em média.
+
 ### Ingestão: folga grande
 
 | | Valor |
@@ -143,6 +160,66 @@ flowchart LR
 - **Configuração:** `C:\datapanic\shared\.env`, legível só por administradores e pelo runner, criado a partir de `infra/servidor/env.servidor.example`. Nada de segredo no Git ou no pacote.
 - **Proxy:** Caddy como serviço, um site por ambiente (`C:\caddy\sites\<prefixo>.caddy`), com front em `/`, API e websocket em `/api` e ingestão HTTP em `/ingestao`.
 - **Deploy:** o runner do GitHub, registrado no servidor com o rótulo `datapanic-<ambiente>`, roda o `deploy.ps1` localmente. Como o repositório é público, workflows de PR de fork exigem aprovação, e nunca se aprova um que mexa em `.github/workflows`.
+
+---
+
+# Pré-release
+
+A pré-release é o **ensaio geral da produção**. Toda versão que a suíte noturna aprova é instalada primeiro nela, do mesmo jeito que será instalada na prefeitura. Se algo der errado ali, a versão não chega na `release`.
+
+## O que ela garante
+
+| Pergunta | Como a pré-release responde |
+|---|---|
+| O pacote instala no Windows Server 2025? | roda o mesmo `deploy.ps1` da produção, com o pacote real (`pacote-<sha>`) |
+| As migrations rodam num banco que já tem dados? | `prisma migrate deploy` em cima do banco da versão anterior |
+| Os quatro serviços sobem e ficam saudáveis? | `/saude` interna (API, ingestão, tratamento) e pública (pelo Caddy) |
+| Dá para voltar se quebrar? | se a `/saude` falhar, volta sozinho para a versão anterior |
+| Alguém consegue testar antes de aprovar? | o aprovador do PR para a `release` abre a pré-release e confere login, dashboard e alerta |
+
+Só com tudo isso verde o commit recebe o status **`pre-release`**, e só então o PR `pre-release → release` é aberto. A ruleset da `release` exige esse status para o merge.
+
+## Onde roda
+
+Numa **VM nossa**, com Windows Server 2025, preparada igual ao servidor da prefeitura: mesmo `preparar-servidor.ps1`, mesmos serviços, Caddy, PostgreSQL/PostGIS e Mosquitto. A diferença está só na configuração (`C:\datapanic\shared\.env` e o Environment `pre-release` do GitHub), com dados de teste no lugar dos dados reais.
+
+O deploy chega na VM pelo **runner do GitHub** instalado nela (rótulo `datapanic-pre-release`). O runner só faz conexões de saída, então a VM não precisa de porta aberta para o deploy.
+
+## Como montar a VM (uma vez)
+
+1. Criar a VM com Windows Server 2025 (decisão pendente: onde vai rodar).
+2. Instalar Node, PostgreSQL 16 + PostGIS 3.4, Mosquitto e Caddy (manual de instalação, seções 7.1 e 7.2).
+3. Rodar `infra\servidor\preparar-servidor.ps1 -Ambiente pre-release` duas vezes: a primeira cria o `.env`, a segunda (depois de preencher o `.env`) instala os serviços e o Caddy.
+4. Registrar o runner com `--labels datapanic-pre-release --runasservice` (seção 7.3).
+5. No GitHub: variável `URL_SAUDE` no Environment `pre-release` e `CD_HABILITADO=true` no repositório.
+
+A partir daí, toda suíte noturna verde promove e instala sozinha.
+
+## Situação hoje
+
+| | |
+|---|---|
+| Workflows de promoção, deploy, PR automático e release | prontos (SCRUM-29) |
+| Instalador (`preparar-servidor.ps1`, `deploy.ps1`) | ensaiado no Windows Server 2025 do GitHub, com pacotes de teste |
+| Branch `pre-release`, ruleset e Environment | criados |
+| **VM** | **ainda não existe** |
+| `CD_HABILITADO` | desligado: sem a VM, a promoção automática fica parada |
+
+### Enquanto a VM não existe: pré-release efêmera (proposta)
+
+> **Ainda não implementada.** Proposta para simular o CD inteiro antes de a VM existir.
+
+O deploy da pré-release rodaria num **Windows Server 2025 do próprio GitHub** (`windows-2025`, gratuito em repositório público), ligado pela variável `PRE_RELEASE_EFEMERA=true`. A cada promoção, a máquina instala PostgreSQL + PostGIS e Mosquitto, roda o `preparar-servidor.ps1` e o `deploy.ps1` com o **pacote real**, aplica as migrations, sobe os serviços e confere a `/saude` pelo Caddy. Verde, grava o status `pre-release`, e o fluxo segue até a release.
+
+| | Pré-release efêmera | VM |
+|---|---|---|
+| Prova que o pacote real instala, migra e sobe no Windows Server 2025 | sim | sim |
+| Libera ou bloqueia o PR para a release | sim | sim |
+| Alguém consegue abrir e testar o sistema | **não**: a máquina some no fim do job | sim |
+| Migrations sobre os dados da versão anterior e rollback entre versões | **não**: cada deploy começa do zero | sim |
+| Custo | zero | VM (crédito em nuvem ou máquina ligada) |
+
+Quando a VM existir, basta registrar o runner e trocar a variável para `PRE_RELEASE_EFEMERA=false`. O resto do fluxo não muda.
 
 ---
 
