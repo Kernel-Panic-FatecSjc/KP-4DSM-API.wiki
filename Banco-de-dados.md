@@ -307,7 +307,7 @@ O revisor deve verificar:
 
 Mudanças potencialmente destrutivas ou de alto impacto devem ter seus riscos explicitamente registrados no PR e receber aprovação técnica antes de serem implantadas.
 
-PR que altera `prisma/migrations/**` precisa, além da aprovação do PR no GitHub, das **2 assinaturas** no registro de mudança do Confluence, de desenvolvedores que não são o autor (20). O revisor do PR pode ser um dos dois.
+Todo PR precisa da aprovação de **2 desenvolvedores** que não são o autor. PR que altera `prisma/migrations/**` precisa também das **2 assinaturas** no registro de mudança do Confluence, de desenvolvedores que não são o autor (20). Os revisores do PR podem ser os mesmos que assinam.
 
 ### 7. Rastreabilidade, Aprovações e Relatórios de Incidente
 
@@ -330,7 +330,7 @@ Para garantir governança total sobre o que é executado no banco, cada mudança
      * nome do dump gerado antes da migration (27).
 
      Isso registra "o script exato que rodou" em cada ambiente.
-  7. **Hotfix:** o `hotfix.yaml` exige o link do registro como entrada. Hotfix sem alteração de banco precisa de 1 assinatura; com alteração de banco, de 2 (26).
+  7. **Hotfix:** o `hotfix.yaml` exige o link do registro como entrada. Todo hotfix precisa de 2 assinaturas (26).
 
 * **Post-mortem de Incidentes:** Em caso de falhas em migrations, quedas de desempenho abaixo dos alvos de carga (17), locks ou regressões, é obrigatória a geração de um "Relatório de Incidente de Banco". O documento deve rastrear a origem do problema, mapear a alteração causadora, detalhar a correção aplicada e ser armazenado na base de conhecimento do projeto. Queda do banco detectada pelo monitoramento (35) também gera esse relatório, com o tempo até a detecção e o tempo até a recuperação.
 
