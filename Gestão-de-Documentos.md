@@ -74,17 +74,8 @@ considerando:
 A necessidade identificada deve ser registrada no inventário, mesmo que
 a produção do documento seja priorizada para uma sprint futura.
 
-### 3.2. Classificação e priorização
-
-Para cada necessidade, a equipe deve:
-
-1.  Registrar a origem da necessidade, como contrato, requisito,
-    história de usuário, decisão técnica, necessidade de manutenção ou
-    requisito não funcional específico (Requisitos de documentação).
-2.  Justificar por que o documento é necessário.
-3.  Definir prioridade considerando compromisso com o cliente, risco,
-    impacto no desenvolvimento e necessidade de manutenção.
-4.  Definir critérios de aceitação verificáveis.
+<html><body>
+<!--StartFragment--><h3><span>3.2. Geração de documentação pelas atividades do projeto</span></h3><p><span>A produção da documentação deve estar integrada ao fluxo de desenvolvimento do sistema. Cada atividade técnica ou de gestão que gere informações relevantes deve possuir uma responsabilidade documental associada.</span></p><p><span>O responsável pela execução da atividade também será responsável por criar ou atualizar a documentação correspondente, garantindo que as informações sejam registradas durante o desenvolvimento, e não somente ao final do projeto.</span></p><p><span>A documentação deve ser produzida ou atualizada nos seguintes momentos:</span></p><ol start="1"><li><p><strong><span>Planejamento:</span></strong><span> quando uma necessidade, requisito ou funcionalidade for identificada, o responsável pelo planejamento deverá registrar as informações correspondentes.</span></p></li><li><p><strong><span>Definição técnica:</span></strong><span> quando forem estabelecidas decisões sobre arquitetura, banco de dados, integrações ou tecnologias, os responsáveis técnicos deverão registrar as definições e suas justificativas.</span></p></li><li><p><strong><span>Desenvolvimento:</span></strong><span> durante a implementação de funcionalidades ou alterações técnicas, os responsáveis deverão atualizar os documentos afetados.</span></p></li><li><p><strong><span>Testes e validação:</span></strong><span> durante a verificação do sistema, o responsável por QA deverá registrar os procedimentos, resultados e evidências dos testes realizados.</span></p></li><li><p><strong><span>Integração e implantação:</span></strong><span> quando forem definidos ou modificados processos de integração, configuração e implantação, o responsável por DevOps deverá atualizar os procedimentos correspondentes.</span></p></li><li><p><strong><span>Entrega:</span></strong><span> antes da disponibilização de uma versão ou entrega ao cliente, os documentos aplicáveis deverão ser revisados para garantir que representem corretamente o sistema entregue.</span></p></li><li><p><strong><span>Manutenção:</span></strong><span> quando forem identificados erros, alterações ou necessidades de evolução, o responsável pela área afetada deverá atualizar a documentação correspondente.</span></p></li></ol><p><span>A documentação deve acompanhar a atividade que a originou. Portanto, uma atividade não deve ser considerada completamente concluída quando houver documentação obrigatória pendente.</span></p><h4><span>3.2.1. Responsabilidades documentais</span></h4><p><span>Cada área do projeto deve manter os documentos relacionados às suas atividades:</span></p>
 
 ### 3.3. Documentação como critério de conclusão
 
