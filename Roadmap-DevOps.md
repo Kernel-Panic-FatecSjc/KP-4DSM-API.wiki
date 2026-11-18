@@ -27,9 +27,10 @@ flowchart TD
     M --> N["Suíte noturna<br/>ponta a ponta · carga · segurança completa · restauração"]
     N -->|vermelha| MV
     N -->|verde| C["Status suite-noturna no SHA<br/>tag candidato/AAAA-MM-DD"]
-    C --> PRE["Pré-release (VM)<br/>mesmo pacote · migrate deploy · /saude · e2e<br/>rollback automático"]
-    PRE --> AP{Aprovação humana<br/>e e2e verde}
-    AP --> PROD["Produção<br/>mesmo pacote, só muda a configuração"]
+    C --> PRE["Branch e ambiente pre-release<br/>mesmo pacote · migrate deploy · /saude<br/>rollback automático"]
+    PRE --> PRR[PR automático pre-release → release]
+    PRR --> AP{Gate manual<br/>aprovação + merge}
+    AP --> PROD["Produção<br/>mesmo pacote, só muda a configuração<br/>tag versao/AAAA-MM-DD"]
     PROD --> MON[Monitoramento]
     MON --> AO[Alerta operacional]
     AO --> INC[Incidente + runbook]
@@ -90,18 +91,20 @@ Legenda: **pronto** = em PR, validado; **rascunho** = escrito e desabilitado, n�
 | 1.2: versões por ambiente | mesma imagem no compose e no CI; na VM, o `deploy-vm.sh` imprime as versões de PostgreSQL, PostGIS e Prisma | CI pronto; VM no rascunho (#116) |
 | 3.8: janela de sprint | acordo do time, sem automação por data | documentado, com exceções |
 
-### Fase 4: pré-release e CD (rascunho, PR #116, depende da VM)
+### Fase 4: pré-release e CD (pronto no repositório, SCRUM-29; falta o servidor)
 
-- `deploy-pre-release.yaml` (só `workflow_dispatch`): recebe o SHA → `verificar-candidato` → baixa o pacote → copia para `releases/<sha>` por SSH → `npm ci --omit=dev` → `prisma migrate deploy` → reinicia os serviços → troca o link `current` → `/saude`. Se algo falhar, volta o link anterior e o job falha. A configuração fica no Environment (`pre-release`, `producao`), nunca no pacote.
-- Depois do deploy: smoke na `/saude` e ponta a ponta leve.
-- Tudo travado por `vars.CD_HABILITADO`. O `deploy-vm.sh` foi testado num container (instala, migra, troca o `current` e volta a versão anterior quando a saúde falha); SSH, systemd e Environments reais não foram validados.
-- O staging atual é, no nome, **preview** (label do revisor, antes do merge). O `staging.yaml` órfão foi removido (#116).
-- Migrations seguem expand/contract, porque o rollback de código não desfaz o banco.
+- **Promoção automática** (`deploy-pre-release.yaml`): o fim da suíte noturna verde dispara a promoção. Ela confere o candidato, avança a branch `pre-release` (só fast-forward), instala o pacote no ambiente pre-release e abre ou atualiza o PR `pre-release → release`. Também roda à mão para reprocessar um candidato.
+- `deploy-vm.yaml` **configurável pelo Environment**: host, porta, `known_hosts` fixo, pasta, units e URLs de saúde, com padrão e mensagem do que falta. Busca o pacote pelo nome do artefato (a suíte que pula não gera pacote).
+- `deploy-vm.sh`: migrate com o Prisma do lockfile, troca do `current`, `/saude`, rollback automático, `--rollback` manual e `deploys.log`.
+- **Servidor:** `infra/servidor/` (`.env` de exemplo, units systemd, site Caddy, `preparar-servidor.sh`). Manual de instalação, seção 7.
+- **URL da API decidida:** `/api` relativa na mesma origem, com o Caddy como proxy; o mesmo pacote serve os dois ambientes. O websocket de alarmes usa o prefixo no `path`.
+- Validado: o rollback do `deploy-vm.sh` com stubs (volta, recusa versão não instalada, espera a saúde). **Não validado:** SSH, systemd, Caddy e Environments reais, por falta do servidor.
 
-### Fase 5: release e hotfix (rascunho, PR #116)
+### Fase 5: release e hotfix (pronto no repositório, SCRUM-29)
 
-- `release.yaml`: Environment `producao` com aprovação humana, liberado só se a pré-release do mesmo SHA passou; instala o mesmo pacote (só muda a configuração); `/saude` + rollback.
-- `hotfix.yaml` (`workflow_dispatch`): entradas obrigatórias `link_confluence` e `motivo`; o CI continua obrigatório e só a pré-release é pulada; grava quem, quando, commit e link no resumo; abre PR de volta para a main e uma issue de pós-hotfix (registro de incidente).
+- `release.yaml`: dispara no merge do PR `pre-release → release`. O **gate manual é o PR**: a ruleset exige aprovação, o status `pre-release` e merge commit. Instala o segundo pai do merge (o SHA testado), com `/saude` e rollback, e publica a tag `versao/AAAA-MM-DD` com o changelog. O disparo manual só repete um SHA que já está na release.
+- `rollback.yaml`: rollback manual por ambiente, que abre issue de incidente.
+- `hotfix.yaml`: como antes, com o gate humano no Environment `aprovacao-hotfix` (o hotfix não tem o PR de release).
 - **Regra única de assinaturas:** hotfix: 1 dev assina; mudança crítica de banco: 2 devs (double check, política de banco 7.2).
 
 ### Fase 6: monitoramento e incidentes (docs; implementação depende da VM)
@@ -144,18 +147,19 @@ Nenhum destes valores é inventado aqui. Até a decisão, eles ficam como variá
 | Versão do Node (proposta: 24, já no `.nvmrc`) | time | `.nvmrc` |
 | Limites de carga e latência (P18/P19; hoje: p95 ≤ 2 s do plano de QA, com proposta de 10 s) | cliente + time | variáveis `CARGA_*` do repositório |
 | Quando a segurança vira bloqueante (proposta: quando zerar high/critical) | time | `suite-noturna.yaml` e `ci.yaml` |
-| URL da API no front empacotado (mesma origem com proxy ou configuração em tempo de execução) | time | `empacotar.sh`, antes da Fase 4 |
-| Destino da VM (pré-release e produção) | cliente/infra | Fase 4 |
+| ~~URL da API no front empacotado~~ decidido: `/api` na mesma origem, Caddy como proxy (SCRUM-29) | time | `ci.yaml`, `infra/servidor/Caddyfile.modelo` |
+| ~~Destino da VM~~ decidido: servidor local da prefeitura, sem nuvem ([[Infraestrutura e Deploy|Infraestrutura-e-Deploy]]) | cliente/infra | Fase 4 |
+| Pré-release em máquina separada ou VM no mesmo servidor; link de internet para 100 mil usuários | prefeitura | [[Infraestrutura e Deploy|Infraestrutura-e-Deploy]] |
 | Repository Pattern: regra ou meta gradual | time | política de banco 1.5, lint da Fase 3 |
 | RPO/RTO, frequência e retenção de backup, quem executa o backup | cliente | política de banco 6 |
-| Quem aprova a produção | time + PO | Environment `producao` |
+| Quem aprova a produção | time + PO | ruleset da `release` (aprovação do PR) e Environment `aprovacao-hotfix` |
 
 ## Ações manuais (admin do repositório)
 
 1. **Ruleset da main:** exigir `CI ok`, `Estratégia de branch`, `Requisito vinculado`, `revisao/aprovada` e `Double check de banco` (#116). Os jobs novos entram pelo `needs` do `CI ok`, então não é preciso listá-los.
 2. **Variáveis** (Settings → Secrets and variables → Actions → Variables), opcionais: `CARGA_TAXAS`, `CARGA_ESTACOES`, `CARGA_DURACAO_S`, `CARGA_LIMITE_P95_MS`.
 3. **Tags:** se houver ruleset de tags, permitir que o `github-actions` crie `candidato/*`.
-4. **Environments** (quando houver VM): `pre-release` e `producao` (com revisores obrigatórios), com os segredos `VM_HOST`, `VM_USUARIO`, `VM_CHAVE_SSH` e a variável `URL_SAUDE`; na VM, `/opt/datapanic/shared/.env` e as units systemd `datapanic-*`; por último, a variável de repositório `CD_HABILITADO=true`. Variável `NEXT_PUBLIC_API_URL` para o build empacotado.
+4. **CD (quando houver servidor)**, no manual de instalação, seção 7.4: Environments `pre-release` e `producao` (segredos `SERVIDOR_*` e variável `URL_SAUDE`, valores impressos pelo `preparar-servidor.sh`), Environment `aprovacao-hotfix` com revisores, branches `pre-release` e `release` com rulesets (release: 1 aprovação, status `pre-release`, só merge commit), "Allow GitHub Actions to create and approve pull requests" e, por último, `CD_HABILITADO=true`.
 5. **Destinatários dos alertas operacionais** (Fase 6).
 6. **Jira:** cada tarefa precisa do link "Relates" para um Requisito, ou o check Requisito vinculado falha.
 
