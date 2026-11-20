@@ -1,444 +1,154 @@
-# Testes — SIGVIA
+# Testes Unitários — DATA PANIC
 
-## 1. Objetivo
+## Objetivo
 
-A estratégia de testes do SIGVIA tem como objetivo verificar se o sistema funciona conforme o comportamento esperado e se as principais regras e integrações continuam funcionando após alterações no código.
+Os testes unitários fazem parte do processo de desenvolvimento do DATA PANIC e têm como objetivo validar os comportamentos implementados no backend antes da integração das alterações.
 
-A estratégia utiliza principalmente **Testes Unitários, Testes de Integração e Testes E2E**, seguindo a Pirâmide de Testes. A maior quantidade de testes deve estar nos níveis mais rápidos e específicos, enquanto os testes de integração e E2E validam o funcionamento conjunto do sistema.
+O processo busca garantir que as alterações sejam verificadas de forma sistemática, que os cenários relevantes sejam cobertos e que problemas relacionados à implementação sejam identificados antes do merge na `main`.
 
----
+Os testes unitários não constituem um fluxo separado do processo de desenvolvimento. Eles são realizados durante a execução das tarefas e integrados às etapas de validação e integração contínua.
 
-## 2. O que é uma unidade?
+## Unidade de teste
 
-Uma **unidade** é uma parte isolada do código que pode ser testada individualmente.
+No DATA PANIC, a **unidade de teste é o método**.
 
-No SIGVIA, uma unidade pode ser:
+Essa definição foi adotada porque uma mesma classe do backend pode possuir diferentes métodos e comportamentos. Ao utilizar o método como unidade, cada comportamento pode ser validado de forma específica e isolada.
 
-* Um método;
-* Uma função;
-* Uma classe;
-* Uma regra de negócio;
-* Uma função de conversão de dados;
-* Uma validação.
+A organização dos testes acompanha essa definição: os cenários relacionados a um método ficam agrupados e cada teste representa um cenário específico desse comportamento.
 
-Por exemplo, a função responsável por calcular o nível de risco pode ser testada sem precisar executar o banco de dados ou outro serviço.
+## Definição dos cenários
 
----
+Os cenários de teste são definidos a partir:
 
-## 3. Teste Unitário
+- dos critérios de aceitação da tarefa;
+- do comportamento esperado do método;
+- das regras de negócio envolvidas;
+- dos riscos identificados;
+- dos limites que podem alterar o resultado;
+- das situações de erro que precisam ser tratadas.
 
-O teste unitário verifica uma unidade de código de forma **isolada**.
+Quando aplicável, são considerados cenários como:
 
-As dependências externas, como banco de dados, APIs e outros serviços, devem ser substituídas por **mocks ou stubs** quando necessário.
+- sucesso;
+- erro;
+- escopo de licitação;
+- períodos e limites;
+- paginação;
+- quantidade máxima de registros;
+- outras condições que alterem o comportamento ou resultado do método.
 
-O teste deve ser:
+Cada cenário deve representar uma situação específica. Quando um teste envolve comportamentos diferentes, os cenários são separados para facilitar a identificação de falhas.
 
-* Rápido;
-* Determinístico;
-* Isolado;
-* Fácil de identificar quando falha.
+## Processo
 
-### O que testar
+Os testes unitários acompanham a execução das tarefas em diferentes etapas do processo da equipe.
 
-No SIGVIA, devem ser testados principalmente:
+### 1. Planning
 
-* Cálculo do índice de risco;
-* Classificação do risco: baixo, moderado, alto e crítico;
-* Validação de latitude e longitude;
-* Parsing e transformação de GeoJSON;
-* Cálculo de distância e área;
-* Conversão das leituras dos sensores;
-* Regras de disparo de alertas;
-* Regra de não duplicação de alertas.
+Durante a Planning, a tarefa e seus critérios de aceitação são analisados para identificar os comportamentos que precisam ser validados.
 
-Esses exemplos estão definidos na estratégia original do projeto.
+Nessa etapa são definidos os cenários relevantes, considerando o comportamento dos métodos afetados, regras de negócio, erros e limites que possam alterar o resultado.
 
-### Exemplo simples
+Também são identificadas dependências externas que precisarão ser isoladas durante os testes.
 
-```text
-Dado:
-Declividade = 38°
-Chuva acumulada = 180 mm
+O resultado dessa etapa é a definição do que precisa ser validado durante o desenvolvimento.
 
-Quando:
-O sistema calcula o risco
+### 2. Desenvolvimento
 
-Então:
-O resultado deve ser CRÍTICO
+O desenvolvedor implementa a funcionalidade de acordo com os critérios de aceitação e cria ou atualiza os testes unitários correspondentes.
+
+Os testes são organizados por método e os diferentes comportamentos são separados em cenários específicos.
+
+Quando o método possui dependências externas, como acesso ao banco de dados, essas dependências são isoladas utilizando mocks quando necessário.
+
+Os testes acompanham a implementação da tarefa, não sendo tratados como uma atividade separada após o desenvolvimento.
+
+### 3. Validação local
+
+Antes de realizar o commit e abrir o Pull Request, o desenvolvedor executa a suíte de testes localmente.
+
+No backend, a suíte pode ser executada com:
+
+```bash
+cd kernelpanic-backend
+npm test
 ```
 
-O teste não precisa acessar banco ou API. Ele deve verificar somente se a regra de cálculo produz o resultado esperado.
+Os resultados são analisados pelo desenvolvedor.
 
----
+Quando ocorre uma falha, sua causa é investigada. Se a falha estiver relacionada à alteração realizada, a implementação ou o teste é corrigido e a suíte é executada novamente.
 
-## 4. Teste de Integração
+Após a validação local, a alteração pode ser enviada para o repositório e o Pull Request pode ser aberto.
 
-O teste de integração verifica se **dois ou mais componentes funcionam corretamente juntos**.
+### 4. Pull Request e Integração Contínua
 
-Diferentemente do teste unitário, aqui algumas dependências reais podem ser utilizadas, como banco de dados ou comunicação entre serviços.
+A abertura do Pull Request dispara a pipeline de CI.
 
-### O que testar
+A pipeline realiza as validações automatizadas definidas pelo projeto, incluindo:
 
-No SIGVIA:
+- lint;
+- typecheck;
+- build;
+- contrato OpenAPI;
+- testes unitários;
+- testes funcionais;
+- migrations do zero.
 
-* Aplicação com MongoDB;
-* Consultas geoespaciais;
-* Comunicação entre `risco-service` e `clima-service`;
-* Comunicação com APIs externas simuladas;
-* Fluxo do `alerta-service`;
-* Comunicação do Raspberry Pi com os serviços;
-* Formato e contrato dos dados enviados entre componentes.
+Os testes unitários, portanto, fazem parte da validação automatizada da alteração antes da integração.
 
-Por exemplo:
+Caso uma validação falhe, a tarefa retorna para a implementação para análise e correção. Após a correção, as validações são executadas novamente.
 
-```text
-Sensor
-   ↓
-geo-data-service
-   ↓
-risco-service
-   ↓
-alerta-service
-```
+Com a CI aprovada, o Pull Request segue para revisão e, atendidos os critérios de aprovação e Definition of Done, pode ser integrado à `main`.
 
-O teste de integração verifica se esses componentes conseguem trocar informações corretamente.
+## 5. Evolução dos testes
 
-### Regra importante
+Os testes acompanham a evolução do sistema.
 
-Mesmo quando for necessário testar uma API externa, **não devemos depender da API real** durante os testes automatizados.
+Quando o comportamento de um método é alterado, os testes relacionados devem ser revisados e atualizados para representar o novo comportamento esperado.
 
-A API pode ser simulada utilizando ferramentas como **MSW**, permitindo testar situações normais, erros e timeout sem depender da disponibilidade do serviço externo.
+Quando um novo comportamento é introduzido, novos cenários devem ser adicionados quando necessário.
 
----
+Dessa forma, os testes permanecem alinhados ao comportamento atual do sistema.
 
-## 5. Teste E2E
+## Isolamento de dependências
 
-O teste E2E (**End-to-End**) verifica o funcionamento de um fluxo completo do sistema.
+O objetivo do teste unitário é validar o comportamento do método analisado.
 
-Ele deve representar uma utilização real da aplicação.
+Por isso, dependências externas são isoladas quando necessário. No backend, isso inclui dependências como acesso ao banco de dados por meio do Prisma.
 
-Exemplo no SIGVIA:
+Os mocks permitem controlar o comportamento dessas dependências e testar diferentes cenários sem depender diretamente de recursos externos.
 
-```text
-Dados climáticos recebidos
-        ↓
-Cálculo do risco
-        ↓
-Classificação do risco
-        ↓
-Geração do alerta
-        ↓
-Notificação
-        ↓
-Exibição no dashboard
-```
+## Organização dos testes
 
-O objetivo é verificar se o fluxo completo funciona corretamente, e não apenas uma função isolada.
+Os testes unitários seguem duas regras principais:
 
-Por ser mais lento e mais sujeito a problemas de ambiente, o E2E deve ser utilizado em uma quantidade menor que os testes unitários e de integração.
+1. **A unidade de teste é o método.**
+2. **Cada teste representa um cenário específico.**
 
----
+Durante a revisão dos testes do backend, esses princípios foram utilizados para reorganizar as suítes, mantendo um `describe` correspondente ao método e separando cenários que anteriormente estavam agrupados.
 
-## 6. Pirâmide de Testes
+Também foram substituídas verificações genéricas por asserções que validam valores e comportamentos específicos.
 
-A estratégia do SIGVIA utiliza aproximadamente:
+## Relação com o processo geral
 
-| Tipo       | Proporção | Objetivo                              |
-| ---------- | --------: | ------------------------------------- |
-| Unitário   |       70% | Validar regras e funções isoladas     |
-| Integração |       20% | Validar comunicação entre componentes |
-| E2E        |       10% | Validar fluxos completos              |
+Os testes unitários não adicionam uma nova etapa ao processo geral da equipe.
 
-A ideia é manter a maior parte dos testes rápidos e específicos, utilizando testes de integração e E2E para validar as partes que dependem da interação entre componentes.
-
----
-
-## 7. Como escrever um teste
-
-Os testes devem seguir o padrão **AAA — Arrange, Act, Assert**.
-
-### Arrange — Preparar
-
-Definir os dados necessários para o teste.
-
-### Act — Executar
-
-Executar a função ou operação que está sendo testada.
-
-### Assert — Verificar
-
-Verificar se o resultado obtido é o resultado esperado.
-
-Exemplo:
+Eles são incorporados principalmente às etapas de **Execução**, **Validação e Integração** e **Evolução**:
 
 ```text
-Arrange:
-Definir declividade de 38° e chuva de 180 mm.
-
-Act:
-Executar o cálculo de risco.
-
-Assert:
-Verificar se o resultado é CRÍTICO.
+Execução
+ ├── Planning da tarefa
+ ├── Desenvolvimento + testes
+ └── Validação local
+          ↓
+Validação e Integração
+ ├── Pull Request
+ ├── CI
+ ├── Code Review
+ └── Merge
+          ↓
+Evolução
+ └── Revisão e atualização dos testes
 ```
 
-Esse padrão deve ser utilizado para deixar os testes organizados e fáceis de entender.
-
----
-
-# 8. Critérios de Teste
-
-Todo teste deve possuir um comportamento esperado que possa ser verificado.
-
-Um critério de teste deve responder:
-
-**O que está sendo testado?**
-
-**Qual condição está sendo utilizada?**
-
-**Qual resultado esperamos?**
-
-Exemplo:
-
-```text
-CA-01
-
-Dado que a declividade e a chuva estejam em níveis elevados
-
-Quando o sistema calcular o índice de risco
-
-Então o nível de risco deve ser classificado como CRÍTICO
-```
-
-Outro exemplo:
-
-```text
-CA-02
-
-Dado que uma área já possua um alerta recente
-
-Quando uma nova ocorrência equivalente for processada
-
-Então o sistema não deve gerar um alerta duplicado
-```
-
-Os critérios precisam ser objetivos e verificáveis. Cada critério deve possuir um teste correspondente. A própria documentação de QA do projeto também estabelece que critérios de aceite devem ser testáveis e numerados para permitir rastreabilidade.
-
----
-
-## 9. Casos normais e casos de borda
-
-Não devemos testar somente o funcionamento esperado.
-
-Também devem ser considerados casos de borda, como:
-
-* Coordenada inválida;
-* Valor de chuva igual a zero;
-* Valor muito alto de chuva;
-* Declividade no limite do intervalo;
-* Dados GeoJSON incompletos;
-* API indisponível;
-* Timeout;
-* Sensor enviando dados inválidos;
-* Tentativa de gerar alerta duplicado;
-* Dados ausentes.
-
-Os casos de borda são importantes porque representam situações em que o sistema pode apresentar comportamento diferente do esperado.
-
----
-
-## 10. Testes com dados geográficos
-
-Como o SIGVIA trabalha com dados geoespaciais, os testes precisam verificar também:
-
-* Latitude e longitude;
-* Sistema de coordenadas;
-* GeoJSON;
-* Pontos dentro ou fora de áreas;
-* Interseção entre geometrias;
-* Distância e área;
-* Consultas espaciais.
-
-Para esses testes podem ser utilizados **dados sintéticos** ou pequenos conjuntos de dados públicos.
-
-Os valores utilizados nos testes devem ser controlados para que o resultado esperado seja conhecido.
-
-Também deve ser considerada uma pequena tolerância em cálculos de ponto flutuante quando necessário.
-
----
-
-## 11. Critérios para considerar um teste correto
-
-Um teste deve:
-
-* Ter um objetivo claro;
-* Possuir dados de entrada definidos;
-* Possuir resultado esperado;
-* Ser reproduzível;
-* Não depender de dados reais desnecessários;
-* Não depender de serviços externos reais;
-* Verificar apenas o comportamento que está sendo testado;
-* Cobrir também situações de erro quando forem relevantes.
-
-### Para testes unitários
-
-O teste deve conseguir executar a unidade isoladamente.
-
-### Para testes de integração
-
-O teste deve verificar a comunicação real entre os componentes envolvidos.
-
-### Para testes E2E
-
-O teste deve representar um fluxo completo do sistema.
-
----
-
-## 12. Cobertura de testes
-
-A cobertura indica quanto do código está sendo executado pelos testes.
-
-As metas definidas para o SIGVIA são:
-
-| Área                         |  Meta |
-| ---------------------------- | ----: |
-| Regras de negócio (`domain`) | ≥ 85% |
-| Código geoespacial           | ≥ 80% |
-| Cliente/Repository           | ≥ 60% |
-| Controller                   | ≥ 60% |
-
-A camada de regras de negócio possui a maior exigência porque concentra comportamentos importantes do sistema.
-
-Uma alteração em uma regra crítica deve vir acompanhada de um teste automatizado correspondente.
-
----
-
-## 13. Ferramentas
-
-### TypeScript / React
-
-* **Vitest** — execução dos testes;
-* **Testing Library** — testes de componentes React;
-* **MSW** — simulação de APIs;
-* **Testcontainers** — execução de dependências reais em containers;
-* **Supertest** — testes de APIs HTTP.
-
-### Raspberry Pi / C
-
-* **Unity** — testes unitários;
-* **CMock** — criação de mocks;
-* **Ceedling** — execução e organização dos testes.
-
-Essas são as ferramentas previstas na estratégia do SIGVIA.
-
----
-
-# 14. Organização dos arquivos de teste
-
-Os testes devem seguir uma nomenclatura clara.
-
-### Teste unitário
-
-```text
-risco.test.ts
-```
-
-### Teste de integração
-
-```text
-risco.integration.test.ts
-```
-
-A separação permite identificar rapidamente qual tipo de teste está sendo executado.
-
----
-
-# 15. Quando criar um teste?
-
-Sempre que uma alteração modificar um comportamento que precisa ser protegido.
-
-Exemplos:
-
-```text
-Nova regra de cálculo
-        ↓
-Criar/alterar teste unitário
-```
-
-```text
-Nova integração entre serviços
-        ↓
-Criar teste de integração
-```
-
-```text
-Alteração em fluxo completo
-        ↓
-Avaliar necessidade de teste E2E
-```
-
-Quando um bug é corrigido, deve ser criado um teste de regressão para garantir que o mesmo problema não volte a acontecer. Essa prática também está prevista na documentação de QA do projeto.
-
----
-
-# 16. Testes no CI
-
-Os testes devem ser executados automaticamente no pipeline de integração contínua.
-
-A ideia é que uma alteração no código seja validada antes de ser considerada concluída.
-
-O fluxo esperado é:
-
-```text
-Alteração no código
-       ↓
-Testes Unitários
-       ↓
-Testes de Integração
-       ↓
-Verificação de cobertura
-       ↓
-Testes adicionais quando necessários
-       ↓
-CI aprovado
-```
-
-Se uma regra crítica for alterada sem o teste correspondente, a alteração não deve ser considerada completa.
-
----
-
-# 17. Relação entre Testes e QA
-
-O QA não substitui os testes automatizados.
-
-No projeto, QA está relacionado principalmente à definição dos critérios que precisam ser testados, identificação de casos de borda, validação de comportamentos e investigação de problemas que a automação não cobre.
-
-A documentação específica de QA contém as regras de **Critérios de Aceite, Definition of Ready, Definition of Done, homologação e gestão de bugs**.
-
-**Documentação de QA:**
-
-[QA — Kernel-Panic-FatecSjc/KP-4DSM-API Wiki](https://github.com/Kernel-Panic-FatecSjc/KP-4DSM-API/wiki/QA?utm_source=chatgpt.com)
-
----
-
-# 18. Resumo para a equipe
-
-De forma simples:
-
-> **Teste Unitário:** verifica uma parte isolada do código.
-
-> **Teste de Integração:** verifica se diferentes partes do sistema funcionam juntas.
-
-> **Teste E2E:** verifica um fluxo completo do sistema.
-
-> **AAA:** prepara os dados, executa a ação e verifica o resultado.
-
-> **Critério de teste:** define exatamente o comportamento que deve ser validado.
-
-> **Caso de borda:** verifica situações fora do caminho normal.
-
-> **Cobertura:** mostra quanto do código está sendo exercitado pelos testes.
-
-> **Teste de regressão:** garante que um problema corrigido não volte a acontecer.
-
-A regra principal é: **todo comportamento importante deve possuir um teste que demonstre que ele funciona conforme o esperado.**
+Dessa forma, o processo mantém os testes próximos da implementação e garante que as alterações sejam validadas localmente e também pelo pipeline automatizado antes da integração.
